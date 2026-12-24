@@ -1,0 +1,218 @@
+#pragma once
+// ESP32-S3, Arduino-ESP32 3.x. All signals are GPIO numbers, not header positions.
+#include <Arduino.h>
+#include <soc/soc.h>
+#include <soc/gpio_reg.h>
+#include "trajectory.h"
+#include "lens_library.h"
+namespace MotionHW {
+constexpr int S_STEP=4,S_DIR=5,Z_STEP=8,Z_DIR=9,Z_EN=10,LIM_A=11,LIM_B=12,ESTOP=13;
+// DM542T common anode: GPIO HIGH turns on the external open-collector sink.
+// Adjust only after low-speed direction test with unloaded mechanics.
+constexpr bool S_INVERT=false,Z_INVERT=false;
+constexpr uint32_t TICK_US=50, HEARTBEAT_TICKS=30000, PLANNER_TICKS=1000;
+constexpr uint32_t S_RUN_INTERVAL=5,Z_RUN_INTERVAL=20,JOG_INTERVAL=100, HOME_FINE_INTERVAL=200, HOME_DEBOUNCE=400; // 4000 / 1000 / 200 steps/s
+constexpr int32_t MAX_Z_JOG=20000, RELEASE_STEPS=500;
+enum Kind:uint8_t {IDLE,DRIVE,JOG,HOME};
+enum HomePhase:uint8_t {NO_HOME,SEEK_A,VERIFY_A,BACK_OFF,CLEAR_A,WAIT_A,FINE_A,VERIFY_FINE};
+enum Fault:uint8_t {OK,ESTOP_OPEN,BOTH_LIMITS,LIMIT_A,LIMIT_B,LINK_LOST,PLANNER_LOST,HOME_MISSED,RELEASE_FAILED,TRACKING,MANUAL_STOP,TIMER_FAILURE,ENCODER_FAULT,ENCODER_TRACKING};
+struct Axis{int32_t pos=0,target=0;uint32_t next=0;bool high=false,positive=false;};
+struct Job{Kind kind=IDLE;Plan plan;LensProfile lens;double spmm=1;int32_t s0=0,z0=0,sEnd=0,zEnd=0;uint32_t start=0,seq=0;};
+struct State{int32_t sled=0,lens=0; bool armed=false,homed=false,zoomRef=false,a=false,b=false,estop=false; Kind kind=IDLE; HomePhase homePhase=NO_HOME; Fault fault=OK;float elapsed=0,progress=0;};
+static portMUX_TYPE mux=portMUX_INITIALIZER_UNLOCKED;
+static hw_timer_t *timer=nullptr;
+static Axis s,z;
+static Job job;
+static volatile uint32_t tick=0,heartbeat=0,plannerBeat=0;
+static volatile bool armed=false,homed=false,zoomRef=false;
+static volatile Fault fault=OK;
+static volatile Kind kind=IDLE;
+static volatile HomePhase homePhase=NO_HOME;
+static volatile uint32_t homeStart=0, homeAt=0, closedAt=0;
+static volatile int32_t seekBound=0, releaseBound=0, tripPos=0, homeRelease=0, homeClear=0;
+static volatile bool closedCounting=false;
+static volatile float elapsed=0,progress=0;
+static volatile uint32_t seq=0, armTick=0;
+static volatile int32_t releaseOrigin=0;
+static volatile int releaseSide=0;
+static volatile bool initialized=false;
+static volatile bool encoderGuard=false;
+static volatile uint32_t encoderBeat=0;
+static inline void IRAM_ATTR pin(int p,bool high){if(high)REG_WRITE(GPIO_OUT_W1TS_REG,1u<<p);else REG_WRITE(GPIO_OUT_W1TC_REG,1u<<p);}
+static inline bool IRAM_ATTR input(uint32_t bits,int p){return (bits&(1u<<p))!=0;}
+static inline uint32_t IRAM_ATTR inputs(){return REG_READ(GPIO_IN_REG);}
+static inline void IRAM_ATTR clearPulses(){pin(S_STEP,false);pin(Z_STEP,false);s.high=z.high=false;}
+static inline void IRAM_ATTR halt(Fault reason){
+  clearPulses();encoderGuard=false;s.target=s.pos;z.target=z.pos;kind=IDLE;homePhase=NO_HOME;armed=false;homed=false;zoomRef=false;fault=reason;seq++;releaseSide=0;pin(Z_EN,true);
+}
+static inline void IRAM_ATTR finish(){clearPulses();s.target=s.pos;z.target=z.pos;kind=IDLE;homePhase=NO_HOME;seq++;releaseSide=0;}
+static inline void IRAM_ATTR axisTick(Axis &a,int step,int dir,bool invert,uint32_t interval){
+  if(a.high){pin(step,false);a.high=false;return;}
+  if(a.target==a.pos)return;
+  bool positive=a.target>a.pos;
+  if(positive!=a.positive){a.positive=positive;pin(dir,positive!=invert);a.next=tick+2;return;}
+  if((int32_t)(tick-a.next)<0)return;
+  pin(step,true);a.high=true;a.pos+=positive?1:-1;a.next=tick+interval;
+}
+// Two-pass homing: raw opening immediately suppresses pulses; contact must be stable
+// before reversing/zeroing. All release and seek movements are travel-bounded.
+static inline void IRAM_ATTR beginRelease(){
+  clearPulses();tripPos=s.pos;releaseBound=s.pos+homeRelease;
+  s.target=releaseBound;homePhase=BACK_OFF;closedCounting=false;homeAt=tick;
+}
+static inline void IRAM_ATTR homeTick(bool a,bool b){
+  if(b){
+    // Only the initially actuated B switch may be left in the negative direction.
+    if(homePhase!=SEEK_A||releaseSide!=2){halt(LIMIT_B);return;}
+    if(releaseOrigin-s.pos>=homeRelease){halt(RELEASE_FAILED);return;}
+  }else if(releaseSide==2)releaseSide=0;
+  switch(homePhase){
+    case SEEK_A: case FINE_A:
+      if(a){clearPulses();s.target=s.pos;homeAt=tick;homePhase=(homePhase==FINE_A?VERIFY_FINE:VERIFY_A);return;}
+      if(s.pos==s.target&&!s.high){halt(HOME_MISSED);return;}
+      axisTick(s,S_STEP,S_DIR,S_INVERT,homePhase==FINE_A?HOME_FINE_INTERVAL:JOG_INTERVAL);return;
+    case VERIFY_A: case VERIFY_FINE:
+      if(!a){s.target=seekBound;homePhase=(homePhase==VERIFY_FINE?FINE_A:SEEK_A);return;}
+      if(tick-homeAt<HOME_DEBOUNCE)return;
+      if(homePhase==VERIFY_FINE){s.pos=s.target=0;homed=true;progress=1;finish();return;}
+      beginRelease();return;
+    case BACK_OFF:
+      if(a)closedCounting=false;
+      else{
+        if(!closedCounting){closedAt=tick;closedCounting=true;}
+        if(tick-closedAt>=HOME_DEBOUNCE){
+          clearPulses();if(releaseBound-s.pos<homeClear){halt(RELEASE_FAILED);return;}
+          s.target=s.pos+homeClear;homePhase=CLEAR_A;return;
+        }
+      }
+      if(s.pos==s.target&&!s.high){if(a){halt(RELEASE_FAILED);}return;}
+      axisTick(s,S_STEP,S_DIR,S_INVERT,JOG_INTERVAL);return;
+    case CLEAR_A:
+      if(a){closedCounting=false;s.target=releaseBound;homePhase=BACK_OFF;return;}
+      if(s.pos==s.target&&!s.high){homeAt=tick;homePhase=WAIT_A;return;}
+      axisTick(s,S_STEP,S_DIR,S_INVERT,JOG_INTERVAL);return;
+    case WAIT_A:
+      if(a){closedCounting=false;s.target=releaseBound;homePhase=BACK_OFF;return;}
+      if(tick-homeAt>=HOME_DEBOUNCE){seekBound=tripPos-homeClear;s.target=seekBound;homePhase=FINE_A;}return;
+    default:halt(HOME_MISSED);return;
+  }
+}
+static void IRAM_ATTR onTick(){
+  portENTER_CRITICAL_ISR(&mux);tick++;
+  if(!armed){portEXIT_CRITICAL_ISR(&mux);return;}
+  uint32_t in=inputs();bool a=input(in,LIM_A),b=input(in,LIM_B);
+  if(input(in,ESTOP))halt(ESTOP_OPEN);
+  else if(a&&b)halt(BOTH_LIMITS);
+  else if(encoderGuard&&tick-encoderBeat>3000)halt(ENCODER_FAULT);
+  else if(tick-heartbeat>HEARTBEAT_TICKS)halt(LINK_LOST);
+  else if(kind!=IDLE&&tick-plannerBeat>PLANNER_TICKS)halt(PLANNER_LOST);
+  else if(kind==HOME&&tick-armTick>=200){homeTick(a,b);}
+  else if(kind!=IDLE&&tick-armTick>=200){
+    // Raw NC input is checked before each pulse; opening toward the switch stops both axes.
+    const bool towardA=(kind==DRIVE&&!job.plan.ab)||(kind==JOG&&(s.target<s.pos||(s.high&&!s.positive)));
+    const bool towardB=(kind==DRIVE&&job.plan.ab)||(kind==JOG&&(s.target>s.pos||(s.high&&s.positive)));
+    if(a&&(towardA||(towardB&&releaseSide!=1)))halt(LIMIT_A);
+    else if(b&&(towardB||(towardA&&releaseSide!=2)))halt(LIMIT_B);
+    else{
+      if(releaseSide==1&&!a)releaseSide=0;
+      if(releaseSide==2&&!b)releaseSide=0;
+      int32_t moved=s.pos-releaseOrigin;if(moved<0)moved=-moved;
+      if(releaseSide&&moved>=RELEASE_STEPS)halt(RELEASE_FAILED);
+      else {
+        axisTick(s,S_STEP,S_DIR,S_INVERT,kind==DRIVE?S_RUN_INTERVAL:JOG_INTERVAL);
+        axisTick(z,Z_STEP,Z_DIR,Z_INVERT,kind==DRIVE?Z_RUN_INTERVAL:JOG_INTERVAL);
+      }
+    }
+  }else if(s.high||z.high)clearPulses();
+  portEXIT_CRITICAL_ISR(&mux);
+}
+static void plannerOnce(){
+  static uint32_t previous=0;static Job local;
+    uint32_t now,version;Kind k;int32_t sp,zp,st,zt;bool sh,zh;
+    portENTER_CRITICAL(&mux);
+    now=tick;plannerBeat=now;version=seq;k=kind;sp=s.pos;zp=z.pos;st=s.target;zt=z.target;sh=s.high;zh=z.high;
+    if(previous!=version){local=job;previous=version;}
+    portEXIT_CRITICAL(&mux);
+    if(k==DRIVE){
+      double t=(now-local.start)*(TICK_US/1000000.0), total=local.plan.profile.total;
+      double distance=positionAt(local.plan.profile,t);
+      float pr=(float)(distance/local.plan.distance);
+      int32_t ns=t>=total?local.sEnd:local.s0+(int32_t)std::lround((local.plan.ab?1:-1)*distance*local.spmm);
+      int32_t nz=local.z0;bool valid=true;
+      if(local.plan.zoom){double f=(pr*100-local.plan.zs)/(local.plan.ze-local.plan.zs);f=std::fmin(1.0,std::fmax(0.0,f));if(f<=0)nz=local.z0;else if(f>=1)nz=local.zEnd;else valid=lensPosition(local.lens,local.plan.f1+f*(local.plan.f2-local.plan.f1),nz);}
+      // A stalled or lagging pulse engine never attempts a high-speed catch-up.
+      portENTER_CRITICAL(&mux);
+      if(seq==version&&kind==DRIVE){
+        if(!valid||std::abs(ns-s.pos)>80||std::abs(nz-z.pos)>32)halt(TRACKING);
+        else{elapsed=(float)std::fmin(t,total);progress=pr;s.target=ns;z.target=nz;if(t>=total&&s.pos==ns&&z.pos==nz&&!s.high&&!z.high){progress=1;finish();}}
+      }
+      portEXIT_CRITICAL(&mux);
+    }else if(k==HOME){
+      portENTER_CRITICAL(&mux);if(seq==version&&kind==HOME)elapsed=(now-homeStart)*(TICK_US/1000000.0f);portEXIT_CRITICAL(&mux);
+    }else if(k==JOG){
+      portENTER_CRITICAL(&mux);
+      if(seq==version&&kind==k&&s.pos==s.target&&z.pos==z.target&&!s.high&&!z.high){finish();}
+      portEXIT_CRITICAL(&mux);
+    }
+ }
+static void planner(void*){for(;;){plannerOnce();vTaskDelay(pdMS_TO_TICKS(1)>0?pdMS_TO_TICKS(1):1);}}
+static bool begin(){
+  // External pull-down on STEP and DIR, pull-up on TMC ENN, NC input loops with pull-ups required.
+  pinMode(Z_EN,INPUT_PULLUP);pin(Z_EN,true);pinMode(Z_EN,OUTPUT);pin(Z_EN,true);
+  for(int p:{S_STEP,S_DIR,Z_STEP,Z_DIR}){pin(p,false);pinMode(p,OUTPUT);pin(p,false);}
+  for(int p:{LIM_A,LIM_B,ESTOP})pinMode(p,INPUT_PULLUP);
+  pin(S_DIR,S_INVERT);pin(Z_DIR,Z_INVERT);
+  timer=timerBegin(1000000);if(!timer){fault=TIMER_FAILURE;return false;}
+  timerAttachInterrupt(timer,&onTick);timerAlarm(timer,TICK_US,true,0);
+  if(xTaskCreatePinnedToCore(planner,"motion-plan",8192,nullptr,4,nullptr,0)!=pdPASS){fault=TIMER_FAILURE;return false;}
+  initialized=true;return true;
+}
+static State state(){State r;portENTER_CRITICAL(&mux);uint32_t in=inputs();r.sled=s.pos;r.lens=z.pos;r.armed=armed;r.homed=homed;r.zoomRef=zoomRef;r.a=input(in,LIM_A);r.b=input(in,LIM_B);r.estop=input(in,ESTOP);r.kind=kind;r.homePhase=homePhase;r.fault=fault;r.elapsed=elapsed;r.progress=progress;portEXIT_CRITICAL(&mux);return r;}
+static bool arm(bool zoomEnable=true){bool ok=false;portENTER_CRITICAL(&mux);uint32_t in=inputs();if(initialized&&kind==IDLE&&!armed&&!input(in,ESTOP)&&!(input(in,LIM_A)&&input(in,LIM_B))){fault=OK;heartbeat=tick;plannerBeat=tick;armTick=tick;armed=true;homed=zoomRef=false;s.target=s.pos;z.target=z.pos;s.next=z.next=tick+200;pin(Z_EN,!zoomEnable);ok=true;}portEXIT_CRITICAL(&mux);return ok;}
+static void keepAlive(){portENTER_CRITICAL(&mux);if(armed)heartbeat=tick;portEXIT_CRITICAL(&mux);}
+static void stop(){portENTER_CRITICAL(&mux);halt(MANUAL_STOP);portEXIT_CRITICAL(&mux);}
+static void invalidateSled(){portENTER_CRITICAL(&mux);homed=false;portEXIT_CRITICAL(&mux);}
+static void invalidateLens(){portENTER_CRITICAL(&mux);zoomRef=false;pin(Z_EN,true);portEXIT_CRITICAL(&mux);}
+static bool syncLens(int32_t value){bool ok=false;portENTER_CRITICAL(&mux);if(armed&&kind==IDLE&&!encoderGuard&&value>=-MAX_Z_JOG&&value<=MAX_Z_JOG){z.pos=z.target=value;zoomRef=true;pin(Z_EN,false);ok=true;}portEXIT_CRITICAL(&mux);return ok;}
+static bool guardActive(){portENTER_CRITICAL(&mux);bool r=encoderGuard;portEXIT_CRITICAL(&mux);return r;}
+static void setGuard(bool on){portENTER_CRITICAL(&mux);encoderGuard=on&&armed;encoderBeat=tick;portEXIT_CRITICAL(&mux);}
+static void feedGuard(){portENTER_CRITICAL(&mux);if(encoderGuard)encoderBeat=tick;portEXIT_CRITICAL(&mux);}
+static void encoderFault(bool tracking){portENTER_CRITICAL(&mux);if(armed&&encoderGuard)halt(tracking?ENCODER_TRACKING:ENCODER_FAULT);portEXIT_CRITICAL(&mux);}
+static bool zeroLens(){bool ok=false;portENTER_CRITICAL(&mux);if(armed&&kind==IDLE){z.pos=z.target=0;zoomRef=true;ok=true;}portEXIT_CRITICAL(&mux);return ok;}
+static bool jog(bool sledAxis,int32_t delta,int32_t maxSled){bool ok=false;portENTER_CRITICAL(&mux);uint32_t in=inputs();bool a=input(in,LIM_A),b=input(in,LIM_B);
+  if(armed&&tick-armTick>=200&&kind==IDLE&&delta&&!(a&&b)&&!input(in,ESTOP)){
+    int32_t p=sledAxis?s.pos:z.pos;int64_t target=(int64_t)p+delta;
+    if(sledAxis&&!(delta<0&&a)&&!(delta>0&&b)&&(!homed?(std::abs(delta)<=100&&target>=-1000000000&&target<=1000000000):(target>=0&&target<=maxSled))){
+      releaseSide=a?1:b?2:0;releaseOrigin=s.pos;s.target=(int32_t)target;ok=true;
+    }else if(!sledAxis&&std::abs(delta)<=100&&target>=-MAX_Z_JOG&&target<=MAX_Z_JOG){z.target=(int32_t)target;ok=true;}
+    if(ok){elapsed=progress=0;job.kind=JOG;kind=JOG;plannerBeat=tick;heartbeat=tick;seq++;}
+  }portEXIT_CRITICAL(&mux);return ok;}
+static bool moveLens(int32_t target,int32_t minPos,int32_t maxPos){bool ok=false;portENTER_CRITICAL(&mux);if(armed&&tick-armTick>=200&&zoomRef&&kind==IDLE&&!input(inputs(),ESTOP)&&z.pos>=minPos&&z.pos<=maxPos&&target>=minPos&&target<=maxPos&&target>=-MAX_Z_JOG&&target<=MAX_Z_JOG){z.target=target;s.target=s.pos;releaseSide=0;job.kind=JOG;kind=JOG;progress=elapsed=0;plannerBeat=heartbeat=tick;seq++;ok=true;}portEXIT_CRITICAL(&mux);return ok;}
+static bool home(int32_t maxTravel,int32_t releaseSteps,int32_t clearSteps){
+  bool ok=false;portENTER_CRITICAL(&mux);uint32_t in=inputs();bool a=input(in,LIM_A),b=input(in,LIM_B);
+  if(armed&&tick-armTick>=200&&kind==IDLE&&!(a&&b)&&!input(in,ESTOP)&&maxTravel>0&&maxTravel<=2000000&&releaseSteps>=4&&releaseSteps<=RELEASE_STEPS&&clearSteps>=1&&clearSteps<releaseSteps){
+    homed=false;releaseSide=b?2:0;releaseOrigin=s.pos;homeRelease=releaseSteps;homeClear=clearSteps;homeStart=tick;homeAt=tick;closedCounting=false;
+    seekBound=s.pos-maxTravel;z.target=z.pos;progress=elapsed=0;job.kind=HOME;kind=HOME;plannerBeat=heartbeat=tick;seq++;
+    if(a)beginRelease();else{s.target=seekBound;homePhase=SEEK_A;}
+    ok=true;
+  }portEXIT_CRITICAL(&mux);return ok;
+}
+static const char* homePhaseText(HomePhase h){switch(h){case SEEK_A:return "A suchen";case VERIFY_A:return "A prüfen";case BACK_OFF:return "Endschalter freifahren";case CLEAR_A:return "Freifahrabstand";case WAIT_A:return "Richtungswechsel";case FINE_A:return "Feinreferenz";case VERIFY_FINE:return "Nullpunkt prüfen";default:return "";}}
+static bool drive(const Plan&p,double spmm,int32_t maxSled,const LensProfile* lp){
+  State q=state();if(!q.armed||!q.homed||q.kind!=IDLE)return false;
+  if(!std::isfinite(spmm)||spmm<=0||p.distance*spmm>1000000000.0)return false;
+  const int32_t steps=(int32_t)std::lround(p.distance*spmm);int64_t end=(int64_t)q.sled+(p.ab?steps:-steps);
+  if(steps<=0||end<0||end>maxSled||p.profile.v*spmm>3500||(!p.ab&&q.a)||(p.ab&&q.b))return false;
+  Job j;j.kind=DRIVE;j.plan=p;j.spmm=spmm;j.s0=q.sled;j.sEnd=(int32_t)end;j.z0=q.lens;j.zEnd=q.lens;
+  if(p.zoom){int32_t first,last;if(!q.zoomRef||!lp||!lensPosition(*lp,p.f1,first)||!lensPosition(*lp,p.f2,last)||q.lens!=first)return false;
+    // Bound every intermediate slope using the worst-case sled velocity.
+    double maxSlope=0;for(uint32_t i=1;i<lp->count;i++)maxSlope=std::fmax(maxSlope,std::abs((double)lp->points[i].steps-lp->points[i-1].steps)/(lp->points[i].mm-lp->points[i-1].mm));
+    double rate=maxSlope*std::abs(p.f2-p.f1)*p.profile.v/(p.distance*((p.ze-p.zs)/100.0));
+    if(rate>800||first<-MAX_Z_JOG||first>MAX_Z_JOG||last<-MAX_Z_JOG||last>MAX_Z_JOG)return false;j.lens=*lp;j.zEnd=last;
+  }
+  bool ok=false;portENTER_CRITICAL(&mux);uint32_t in=inputs();if(armed&&tick-armTick>=200&&homed&&kind==IDLE&&!input(in,ESTOP)&&!(input(in,LIM_A)&&input(in,LIM_B))&&s.pos==q.sled&&z.pos==q.lens&&!(p.ab?input(in,LIM_B):input(in,LIM_A))){
+    j.start=tick+0;j.seq=seq+1;job=j;releaseSide=input(in,LIM_A)?1:input(in,LIM_B)?2:0;releaseOrigin=s.pos;progress=elapsed=0;kind=DRIVE;plannerBeat=heartbeat=tick;seq++;ok=true;}
+  portEXIT_CRITICAL(&mux);return ok;
+}
+static const char* faultText(Fault f){switch(f){case OK:return "";case ESTOP_OPEN:return "Not-Aus-Kreis offen";case BOTH_LIMITS:return "Beide Endschalter offen";case LIMIT_A:return "Endschalter A erreicht";case LIMIT_B:return "Endschalter B erreicht";case LINK_LOST:return "Verbindungs-Watchdog";case PLANNER_LOST:return "Motion-Watchdog";case HOME_MISSED:return "A nicht gefunden";case RELEASE_FAILED:return "Endschalter hat nicht freigegeben";case TRACKING:return "Pulsfolge zu langsam / Trackingfehler";case MANUAL_STOP:return "Stopp – Referenzen verloren";case TIMER_FAILURE:return "Timer/Task nicht gestartet";case ENCODER_FAULT:return "AS5600 fehlt / Magnet / Winkelgrenze";case ENCODER_TRACKING:return "Zoom Ist/Soll Abweichung – Mechanik prüfen";default:return "Unbekannter Fehler";}}
+}

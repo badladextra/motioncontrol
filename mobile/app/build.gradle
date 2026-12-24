@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'at.hanny.motioncontrol'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'at.hanny.motioncontrol'
+        minSdk 26
+        targetSdk 35
+        versionCode 7
+        versionName '0.7-encoder'
+    }
+}
+
+dependencies { implementation "com.github.mik3y:usb-serial-for-android:3.9.0" }
