@@ -1,4 +1,4 @@
-# Hanny Motion Control 0.9 – A/B-Referenz, Eilgang, Zoom-Referenzfahrt
+# Hanny Motion Control 0.10 – Pause, Fortsetzen und Motorabschaltung
 
 **Zuerst ANSCHLUSS_UND_ERSTTEST.md lesen.** Motorversorgung für die Erstprüfung abklemmen.
 - firmware/MotionControl/: ArduinoDroid-Sketch mit sieben Dateien. Alle Dateien in denselben Sketchordner kopieren.
@@ -7,6 +7,14 @@
 - Tablet_Vorschau.html: Oberfläche als lokale Demo; reale WLAN-Steuerung direkt über ESP32-Webserver.
 - tests/: C++- und JS-Tests, Stubs nicht auf ESP32 installieren.
 - USB_STATUS_TEST.txt: Nur-Lese-Test bei ausgeschalteter Motorleistung.
+
+## Neu in 0.10
+- Stopp während Aufnahme oder Eilgang: beide Achsen bremsen entlang derselben Bahn; Pause hält die Position und Motorströme. Weiter startet eine neue Rampe für die Reststrecke, ohne auf A/B oder den ersten Zoomwert zu springen. Reset verwirft nur die Fahrt, nicht die Koordinaten.
+- Beim normalen Halt von Jog oder Referenzfahrt werden die Motoren dagegen sofort deaktiviert; Referenzen sind danach ungültig.
+- A/B-Referenzbuttons einzeln gesperrt, sobald die jeweilige Referenz gültig ist. Zoomreferenz gesperrt, sobald der Nullpunkt gültig ist; Startbrennweite bleibt separat anfahrbar.
+- Sofortstopp / physischer Not-Aus: STEP sofort aus, TMC2209 ENN HIGH, neuer DM542T ENA-Ausgang GPIO21 HIGH. Letzte gezählte Position wird gespeichert, aber nach Freigabe der Motoren nicht als tatsächliche Position übernommen. Neue Freigabe und Referenzierung erforderlich; kein automatischer Wiederanlauf. Unabhängiger physischer Not-Aus muss beide Antriebsversorgungen sicher abschalten. ENA allein ist kein Sicherheitskreis.
+- **Neu verdrahten:** GPIO21 an DM542T ENA− über den dokumentierten Pegeltreiber, ENA+ an 5 V (nur für bestätigte 5-V-Eingangskonfiguration, V4.0). 250 ms Freigabeverzögerung. Siehe Anschlussanleitung.
+- Firmware und App gemeinsam aktualisieren. WLAN und USB unverändert. Hosttests simulieren die Pulsfolgen; echte Mechanik nicht getestet.
 
 ## Neu in 0.9
 1. Schlittenprofil: ungefähre Schienenlänge und tatsächliche Pulse/mm, Referenzgeschwindigkeit (Standard 2,5 mm/s), Eilgang (Standard 100 mm/s), maximale Fahrgeschwindigkeit (Standard 200 mm/s), Rampen speichern.

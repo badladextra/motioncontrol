@@ -9,6 +9,7 @@ ESP32-S3 N16R8, DM542T für Schlitten, TMC2209 StepStick (VIO/STEP/DIR/EN) für 
 |---|---|---|
 | GPIO 4 | DM542T PUL− über NPN-Pegeltreiber | STEP Schlitten |
 | GPIO 5 | DM542T DIR− über NPN-Pegeltreiber | DIR Schlitten |
+| GPIO 21 | DM542T ENA− über NPN-Pegeltreiber | HIGH = Motorstrom aus (V4.0); LOW = freigegeben |
 | GPIO 6 | AS5600 SDA | I²C-Daten 3,3 V |
 | GPIO 7 | AS5600 SCL | I²C-Takt 3,3 V |
 | GPIO 8 | TMC2209 STEP | STEP Zoom |
@@ -26,7 +27,7 @@ ESP32-S3 N16R8, DM542T für Schlitten, TMC2209 StepStick (VIO/STEP/DIR/EN) für 
 | 3V3 | TMC2209 VIO, AS5600, GC9A01 (nur 3,3-V-kompatible Module), Pull-ups | 3,3-V-Logik |
 | USB | native USB-Datenbuchse oder USB-UART-Buchse passend zu Serial | Tabletverbindung |
 
-GPIO 19/20 bleiben frei für natives USB. GPIO 38/48 bleiben für die Board-RGB-LED reserviert, GPIO 33–37 für die Modul-/Speicherbelegung. LEDs und Pinlage des konkreten Boards anhand des Aufdrucks prüfen.
+GPIO 19/20 bleiben frei für natives USB. GPIO 38/48 bleiben für die Board-RGB-LED reserviert, GPIO 33–37 für die Modul-/Speicherbelegung. LEDs und Pinlage des konkreten Boards anhand des Aufdrucks prüfen; GPIO21 ist neu für DM542T ENA.
 
 ## GC9A01(A) – rundes SPI-Display (optional, 240 × 240)
 Annahme: übliches 7/8-poliges 1,28-Zoll-Modul mit GND, VCC, SCL, SDA, RES, DC, CS und optional BL/BLK. GND an GND, VCC an 3V3 **sofern das Modul für 3,3 V vorgesehen ist**. SCL/SDA hier sind SPI und gehen an 14/15, nicht an den AS5600-I²C-Bus. BL/BLK nur gemäß Modulbeschriftung/Datenblatt (bei 3,3-V-tauglichem, aktiv-hohem Backlight-Eingang an 3V3; sonst offen lassen und prüfen). Keine 5 V an ESP-Pins. Bei abweichendem Modul, z.B. Touch- oder 4-Pin-Version, erst Foto/Pinbelegung prüfen.
@@ -39,7 +40,7 @@ In ArduinoDroid die Bibliotheken **Adafruit GC9A01A**, **Adafruit GFX Library** 
 In App: **Objektiv → AS5600 EIN / AUS**. Standard AUS, wird im Flash gespeichert. Wechsel nur im Stillstand und mit gesperrten Motoren. Kalibrierbibliotheken getrennt (Schrittmodus behält V06-Daten; Sensorbetrieb benötigt neue Punkte). Bei AUS keine I²C-Sensorabfrage und keine Sensorüberwachung. Im EIN-Modus wird Sensorverlust/Positionsabweichung bei Zoomfahrt als Fehler behandelt, **kein automatischer Wechsel auf Schrittmodus**.
 
 ## DM542T – 5-V-Logik, nicht direkt an ESP32 anschließen
-Die STEP/DIR-Optoeingänge des DM542T benötigen die passende Eingangsspannung, nicht 3,3-V-GPIO direkt. Bei der V4-Revision den Logikschalter S2 für 5 V einstellen (bei anderen Revisionen anhand des Aufdrucks/Handbuchs prüfen). Verwende eine geregelte 5-V-Logikversorgung, nicht den Motorstromanschluss, und zwei NPN-Schalttransistoren (z.B. BC337/2N2222 mit überprüfter Pinbelegung). Pro Signal:
+Die STEP/DIR-Optoeingänge des DM542T benötigen die passende Eingangsspannung, nicht 3,3-V-GPIO direkt. Bei der V4-Revision den Logikschalter S2 für 5 V einstellen (bei anderen Revisionen anhand des Aufdrucks/Handbuchs prüfen). Verwende eine geregelte 5-V-Logikversorgung, nicht den Motorstromanschluss, und drei NPN-Schalttransistoren (z.B. BC337/2N2222 mit überprüfter Pinbelegung). Pro Signal:
 
 ```
 ESP GPIO4 -- 1 kΩ -- Basis Q1     Q1 Kollektor -- PUL−
@@ -57,7 +58,7 @@ ESP GPIO5 -- 1 kΩ -- Basis Q2     Q2 Kollektor -- DIR−
 5 V Logik ------------------------------------- DIR+
 ```
 
-ESP-GND mit Logik-GND verbinden. Die geregelte 5-V-Logikversorgung darf bei USB-Betrieb nicht unkontrolliert in den USB-VBUS zurückspeisen; niemals 5 V an ESP-GPIO. Die 10-kΩ-Basis-Pulldowns verhindern ein unbeabsichtigtes Schalten beim Reset. ENA+/ENA− bleiben bei DM542T nur dann frei, wenn das Datenblatt der tatsächlichen Revision den Standardbetrieb ohne ENA bestätigt. Software-Stopp unterbindet STEP-Pulse, schaltet aber DM542T nicht spannungsfrei. Das selbstständige Haltemoment und die Motorversorgung bleiben möglich. Der unabhängige Not-Aus muss den Antrieb physisch in den sicheren Zustand versetzen.
+ESP-GND mit Logik-GND verbinden. Die geregelte 5-V-Logikversorgung darf bei USB-Betrieb nicht unkontrolliert in den USB-VBUS zurückspeisen; niemals 5 V an ESP-GPIO. Die 10-kΩ-Basis-Pulldowns verhindern ein unbeabsichtigtes Schalten beim Reset. DM542T V4.0: ENA+ an 5 V (S2 in bestätigter 5-V-Stellung), ENA− an Kollektor Q3. GPIO21 über 1 kΩ an Basis Q3, Emitter an Logik-GND; statt Pulldown einen 4,7-kΩ-Pull-up nach 3,3 V am GPIO21 (vor Basiswiderstand) verwenden. HIGH aktiviert den Optokoppler und deaktiviert den Motorstrom, LOW gibt frei. Datenblatt der tatsächlichen Treiberversion prüfen. Bei Firmware-Start und Sperre ist GPIO21 HIGH; 250 ms Wartezeit nach Freigabe. Die unabhängige physische Sicherheitsabschaltung beider Motorversorgungen bleibt zwingend erforderlich; ENA ist keine sicherheitszertifizierte Abschaltung. Bei abgeschaltetem Haltemoment können ungesicherte geneigte Achsen selbstständig bewegen. Motorleitungen nicht unter Spannung trennen.
 
 Motorwicklungen an A+/A− und B+/B− gemäß Motorblatt; Wicklungspaare messen, Farben nicht raten. Motorversorgung an die vom jeweiligen Treiber beschrifteten Leistungsanschlüsse, passende separate Stromversorgung, Stromgrenze/Mikroschritte gemäß Motor und Treiber. Nie Motorstecker bei eingeschalteter Leistung abziehen/stecken. Motorstrom nicht über das ESP-Board führen.
 
@@ -92,7 +93,7 @@ Je Schalter COM → ESP-GND, NC → GPIO11 (A) bzw. GPIO12 (B), NO unbenutzt. Je
 
 ## Motorfreigabe, USB und WLAN
 - Keine Bewegung beim Start/Reset/WLAN-Verbindungsaufbau. Motorfreigabe ist explizit und an einen Steuerclient/Transport gebunden (kein kryptografisches Authentifizierungssystem). Nur mit vertrauenswürdigem, nicht öffentlich erreichbarem WLAN nutzen, Testpasswort vor produktiver Nutzung ändern. Ein anderer Client kann den Stopp auslösen, nicht die laufende Fahrt übernehmen.
-- Firmware-Watchdog sperrt die Pulsausgabe und verliert Referenzen, wenn der Steuerclient etwa 1,5 s keinen Heartbeat liefert. Separater Motion-Watchdog überwacht den Planer. Bei Fehler oder Software-Stopp wird TMC ENN HIGH; der DM542T kann Haltemoment behalten. Keine automatische Wiederaufnahme. Das ist keine sicherheitsgerichtete Abschaltzeit; wegen mechanischer Trägheit, möglichem Ausfall und fehlender Schlitten-Encoder unabhängigen Not-Aus und Sicherheitsabstände vorsehen.
+- Firmware-Watchdog sperrt die Pulsausgabe und verliert Referenzen, wenn der Steuerclient etwa 1,5 s keinen Heartbeat liefert. Separater Motion-Watchdog überwacht den Planer. Bei Fehler oder Sofortstopp werden TMC ENN und DM542T ENA HIGH; nur bei korrekt angeschlossenem ENA wird auch das Haltemoment des DM542T aufgehoben. Normaler Fahrt-Stopp bremst und hält beide Motoren aktiv; Weiter setzt die ursprüngliche Fahrt fort. Keine automatische Wiederaufnahme nach Not-Aus. Das ist keine sicherheitsgerichtete Abschaltzeit; wegen mechanischer Trägheit, möglichem Ausfall und fehlender Schlitten-Encoder unabhängigen Not-Aus und Sicherheitsabstände vorsehen.
 - Über WLAN direkt oder Router: im Browser Controller-Webseite nutzen. In der Hauptansicht sind `WLAN direkt`, `WLAN Router`, `USB` und `Demo` auswählbar. Der Button für WLAN Router bzw. die Statusanzeige öffnet die IP- und Netzwerk-Einstellungen. Das Tablet muss manuell im Ziel-WLAN sein. USB und der Android-WLAN-Einstellungsbutton benötigen die native App (nach APK-Build). USB nutzt das gleiche Protokoll und die gleiche Steueroberfläche, WLAN des Tablets bleibt für LUMIX Flow frei. Transportwechsel sperrt spätestens beim fehlenden Heartbeat; erneut mechanisch prüfen, Freigabe und Referenzen setzen.
 - USB: Datenkabel/OTG, Tablet muss Host sein, USB-Berechtigung erlauben. ArduinoDroid-Serial-Monitor vorher schließen, da nur eine App den Port gleichzeitig öffnen sollte. 115200, 8N1. Für einen reinen Protokolltest mit Motorleistung AUS kann ein USB-Serial-Terminal die Zeile in `USB_STATUS_TEST.txt` (echte Tabs, abschließender LF) senden. Erwartet: `@1<TAB>200<TAB>{...}` mit Hardwarestatus. Der Browser allein unterstützt in diesem Paket keinen USB-Transport.
 - APK bauen: auf Computer Android Studio öffnen, Ordner `mobile` importieren, SDK 35, JDK 17 und Gradle 8.9 installieren/auswählen, Gradle synchronisieren (Google/Maven Central/JitPack), Debug-APK bauen. Alternativ `gradle assembleDebug` im Ordner `mobile`, wenn Gradle 8.9 installiert ist. Ausgabe `mobile/app/build/outputs/apk/debug/app-debug.apk`. APK separat aus dem aktuellen GitHub-Actions-Artefakt beziehen; nicht auf Android-Hardware verifiziert.
@@ -110,3 +111,8 @@ Host-C++-Syntaxprüfung des vollständigen Sketches gegen Test-Stubs; C++-Tests 
 - Arduino-ESP32 Timer API: https://docs.espressif.com/projects/arduino-esp32/en/latest/api/timer.html
 
 Zusätzlich getestet: Referenzsuche mit simuliertem NC-Kontakt, Freifahren mit bereits offenem A, zweite langsame Annäherung, fehlender Kontakt und blockierter Freifahrweg. Der Browser-Layouttest konnte hier mangels Chromium-Binary nicht starten.
+
+## Pause und Referenzsperren (0.10)
+- Normaler Stopp bremst mit der eingestellten Verzögerung bis zum Stillstand. Weiter fährt ab der gespeicherten Stelle; Fahrt verwerfen behält die Position.
+- Bereits gültige A/B- und Zoom-Referenzen sind ausgegraut. Nach Sofortstopp/Not-Aus oder Referenzverlust werden sie wieder verfügbar.
+- Not-Aus speichert die letzte gezählte Position (NVS) und deaktiviert die Treiber. Bei nachlassendem Haltemoment kann die Mechanik nachlaufen oder von Hand verstellt werden; alte Koordinaten werden nie als bestätigte Referenz zurückgeladen.

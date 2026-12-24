@@ -13,9 +13,9 @@ class El {
  close(){this.open=false}
 }
 for(const match of html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)){const el=new El();const value=match[0].match(/\bvalue="([^"]*)"/);if(value)el.value=value[1];el.checked=/\bchecked\b/.test(match[0]);els.set(match[1],el);}
-let data={};
+let data={},clock=1000;
 const mockDocument={getElementById(id){assert.ok(els.has(id),'Unknown element '+id);return els.get(id)},querySelectorAll(){return[]},createElement(){return new El()}};
-const ctx=vm.createContext({document:mockDocument,structuredClone,localStorage:{getItem:k=>data[k],setItem:(k,v)=>data[k]=v},location:{protocol:'file:',hostname:''},setInterval:()=>0,setTimeout:()=>0,performance:{now:()=>1000},confirm:()=>true,console,URLSearchParams,Math});
+const ctx=vm.createContext({document:mockDocument,structuredClone,localStorage:{getItem:k=>data[k],setItem:(k,v)=>data[k]=v},location:{protocol:'file:',hostname:''},setInterval:()=>0,setTimeout:()=>0,performance:{now:()=>clock},confirm:()=>true,console,URLSearchParams,Math});
 vm.runInContext(code,ctx);
 const run=x=>vm.runInContext(x,ctx);
 assert.equal(run('validMap([{mm:24,steps:0},{mm:50,steps:1000},{mm:105,steps:2700}])'),true);
@@ -37,8 +37,8 @@ assert.equal(run('effectiveMaxSpeed()'),43.75);
 run('remoteContext=false;remoteStatus=null;$("velocity").value="50";syncInputs()');
 console.log('PASS: 200 mm/s, pulse-budget limit, older firmware fallback');
 
-run('progress=.5;view()');assert.match(els.get('pos').innerHTML,/500.0/);assert.match(els.get('focal').innerHTML,/64.5/);
-run('direction="ba";progress=.25;view()');assert.match(els.get('pos').innerHTML,/750.0/);
+run('progress=.5;demoPosition=500;demoFocal=64.5;view()');assert.match(els.get('pos').innerHTML,/500.0/);assert.match(els.get('focal').innerHTML,/64.5/);
+run('direction="ba";progress=.25;demoPosition=750;view()');assert.match(els.get('pos').innerHTML,/750.0/);
 els.get('zoomStart').value='90';els.get('zoomEnd').value='50';assert.throws(()=>run('capture()'));
 assert.ok(Math.abs(run('makeProfile(1000,"speed",50,{maxSpeed:60,accel:80,decel:40}).total')-20.9375)<1e-8);
 assert.ok(Math.abs(run('makeProfile(1000,"time",25,{maxSpeed:60,accel:80,decel:40}).total')-25)<1e-8);
@@ -75,9 +75,15 @@ console.log('PASS: JS execution with test DOM, parameter validation, forward/rev
   assert.equal(els.get('start').disabled,false);
   assert.match(els.get('logLines').textContent,/VERBINDUNG VERLOREN/);
   assert.equal(run('validStatus({device:"wrong",mode:"simulation",running:false,progress:0,sledSteps:0,lensSteps:0})'),false);
+  run('remoteContext=false;setConnection("demo");running=false;lock(false);direction="ab";demoPosition=0;demoFocal=24;$("zoomStart").value=0;$("zoomEnd").value=100;demoStart(capture());demoTick(started+4000)');
+  clock+=4000;run('demoPause();demoTick(started+3000)');clock+=3000;
+  assert.equal(run('demoPaused'),true); const held=run('demoPosition'),heldZoom=run('demoFocal');
+  assert.equal(els.get('start').disabled,false);assert.equal(els.get('autoHome').disabled,true);
+  run('demoResume()');assert.equal(run('demoPosition'),held);assert.equal(run('demoFocal'),heldZoom);
+  run('demoTick(started+60000)');assert.equal(run('demoPosition'),1000);assert.equal(run('demoPaused'),false);
   // Return to local demo and exercise actual profile-button callbacks.
   run('remoteContext=false;setConnection("demo");running=false;lock(false)');
-  run('sledSteps=123;progress=.5;view()');await els.get('autoHome').click();assert.equal(run('sledSteps'),0);assert.equal(run('progress'),0);
+  run('sledSteps=123;progress=.5;demoPosition=500;demoFocal=64.5;view()');await els.get('autoHome').click();assert.equal(run('sledSteps'),0);assert.equal(run('progress'),0);
   await els.get('modeUSB').click();assert.match(els.get('netInfo').textContent,/native Android-App/);
   await els.get('closeNet').click();
   assert.equal(run('privateIp("192.168.1.55")'),true);assert.equal(run('privateIp("8.8.8.8")'),false);
@@ -109,11 +115,11 @@ console.log('PASS: JS execution with test DOM, parameter validation, forward/rev
   await els.get('armMotors').click();assert.equal(run('ownArm'),true);assert.equal(els.get('start').disabled,true);
   assert.equal(els.get('autoHome').disabled,false);assert.equal(els.get('modeUSB').disabled,true);
   await els.get('autoHome').click();assert.equal(run('running'),true);assert.match(els.get('homeStatus').textContent,/A suchen/);assert.equal(els.get('autoHome').disabled,true);
-  run('hwMock.running=false;hwMock.motion="idle";hwMock.homed=true;hwMock.refA=true;hwMock.sledSteps=0');await run('refresh()');assert.match(els.get('homeStatus').textContent,/A referenziert/);
+  run('hwMock.running=false;hwMock.motion="idle";hwMock.homed=true;hwMock.refA=true;hwMock.sledSteps=0');await run('refresh()');assert.match(els.get('homeStatus').textContent,/A referenziert/);assert.equal(els.get('autoHome').disabled,true);assert.equal(els.get('autoHomeB').disabled,false);
   assert.equal(els.get('start').disabled,true);
   await els.get('autoHomeB').click();assert.match(els.get('homeStatus').textContent,/B suchen/);assert.equal(run('commands.at(-1)[1].side'),"b");
   run('hwMock.running=false;hwMock.motion="idle";hwMock.homed=true;hwMock.refB=true;hwMock.spanSteps=80000;hwMock.sledSteps=80000;$("enableZoom").checked=false');await run('refresh()');
-  assert.equal(els.get('start').disabled,true);assert.equal(els.get('gotoStart').disabled,false);
+  assert.equal(els.get('start').disabled,true);assert.equal(els.get('gotoStart').disabled,false);assert.equal(els.get('autoHomeB').disabled,true);
   await els.get('gotoStart').click();assert.equal(run('commands.at(-1)[0]'),"/api/rapid");assert.equal(run('commands.at(-1)[1].side'),"a");
   run('hwMock.sledSteps=0');await run('refresh()');assert.ok(run('beats')>0);assert.equal(els.get('start').disabled,false);
   run('hwMock.running=true;hwMock.motion="home";hwMock.limitA=true');await run('refresh()');assert.equal(run('running'),true);assert.match(els.get('limitA').textContent,/OFFEN/);assert.equal(els.get('stop').disabled,false);

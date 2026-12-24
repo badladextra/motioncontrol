@@ -22,7 +22,7 @@ int main(){
  assert(begin());assert(!state().armed);assert(mockOutputs&(1u<<Z_EN));
  toggle(ESTOP,true);assert(!arm());toggle(ESTOP,false);
  toggle(LIM_A,true);toggle(LIM_B,true);assert(!arm());toggle(LIM_A,false);toggle(LIM_B,false);
- assert(arm());advance(220);assert(!(mockOutputs&(1u<<Z_EN)));
+ assert(arm());advance(5200);assert(!(mockOutputs&(1u<<Z_EN)));
  assert(!jog(true,1000,80000));assert(jog(true,100,80000));advance(10500);assert(state().sled==100&&state().kind==IDLE);
  assert(home(1000,100,10));simulateHome();
  assert(home(1000,100,10));simulateHome(true);
@@ -52,14 +52,14 @@ int main(){
  puts("PASS: 200 mm/s, 16,000 pulses/s, 800 mm in both directions, synchronized zoom");
  assert(moveLens(0,0,100));advance(11000);assert(state().lens==0);
  fast.ab=true;fast.zoom=true;fast.f1=24;fast.f2=105;assert(drive(fast,80,80000,&lens));advance(60000);toggle(LIM_B,true);advance(30);assert(!state().armed&&state().fault==LIMIT_B&&!state().homed);assert(mockOutputs&(1u<<Z_EN));toggle(LIM_B,false);
- assert(arm());advance(220);assert(jog(false,100,80000));advance(500);toggle(ESTOP,true);advance(1);assert(!state().armed&&state().fault==ESTOP_OPEN);toggle(ESTOP,false);
- assert(arm());advance(220);assert(jog(true,100,80000));advance(2000,false);assert(state().armed);advance(31000,false);assert(!state().armed&&state().fault==LINK_LOST);
- assert(arm());advance(220);assert(jog(true,100,80000));for(int i=0;i<PLANNER_TICKS+100;i++)onTick();assert(!state().armed&&state().fault==PLANNER_LOST);
+ assert(arm());advance(5200);assert(jog(false,100,80000));advance(500);toggle(ESTOP,true);advance(1);assert(!state().armed&&state().fault==ESTOP_OPEN);toggle(ESTOP,false);
+ assert(arm());advance(5200);assert(jog(true,100,80000));advance(2000,false);assert(state().armed);advance(31000,false);assert(!state().armed&&state().fault==LINK_LOST);
+ assert(arm());advance(5200);assert(jog(true,100,80000));for(int i=0;i<PLANNER_TICKS+100;i++)onTick();assert(!state().armed&&state().fault==PLANNER_LOST);
  // A remains electrically open: bounded retreat must fault instead of zeroing.
- assert(arm());advance(220);toggle(LIM_A,true);assert(home(1000,40,5));advance(12000);
+ assert(arm());advance(5200);toggle(LIM_A,true);assert(home(1000,40,5));advance(12000);
  assert(!state().armed&&!state().homed&&state().fault==RELEASE_FAILED);toggle(LIM_A,false);
  // Missing A: search distance limits motion.
- assert(arm());advance(220);assert(home(40,40,5));advance(12000);
+ assert(arm());advance(5200);assert(home(40,40,5));advance(12000);
  assert(!state().armed&&!state().homed&&state().fault==HOME_MISSED);
  puts("PASS: arm, NC limits, physical estop, jog bounds, homing, synchronized planned pulses, zoom positioning, software limits, both watchdogs, disable and reference invalidation (mock GPIO/timer)");
 }
