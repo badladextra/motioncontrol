@@ -1,5 +1,5 @@
 /*
- * Motion Control v0.8 – ESP32-S3 with guarded motor outputs.
+ * Motion Control v0.9 – ESP32-S3 with guarded motor outputs.
  * TARGET: Arduino-ESP32 (ESP32-S3 Dev Module).
  * STEP/DIR for DM542T and TMC2209; bench commissioning required.
  * Physical independent emergency-stop circuit is mandatory.
@@ -49,6 +49,8 @@ uint32_t encoderAt=0;
 LensProfile encoderUnwrapped, motorCurve;
 
 float lengthMm=1000, calMm=40, calSteps=3200, maxSpeed=200, accel=80, decel=80, pitch=2, teeth=20, fullSteps=200, microsteps=16, gear=1;
+float homeSpeed=2.5,rapidSpeed=100;
+uint32_t sledRevision=0;int32_t appliedSpan=0;
 long sledSteps=0, lensSteps=0;
 bool running=false;
 unsigned long started=0;
@@ -174,7 +176,7 @@ String lensJson(const LensProfile&p){
   return s+"]}";
 }
 String configJson(){
-  String s=String("{\"sledPulseLimit\":")+String(MotionHW::SLED_PULSE_LIMIT)+",\"encoder\":"+(encoderEnabled?"true":"false")+",\"encoderSupported\":true,\"pulseScale\":"+String(pulseScale,4)+",\"sled\":{\"length\":"+String(lengthMm,3)+",\"calMm\":"+String(calMm,3)+",\"calSteps\":"+String(calSteps,3)+",\"maxSpeed\":"+String(maxSpeed,3)+",\"accel\":"+String(accel,3)+",\"decel\":"+String(decel,3)+",\"pitch\":"+String(pitch,3)+",\"teeth\":"+String(teeth,0)+",\"fullSteps\":"+String(fullSteps,0)+",\"microsteps\":"+String(microsteps,0)+",\"gear\":"+String(gear,4)+"},\"activeLensId\":"+jstr(String(lenses.activeId))+",\"lensRevision\":"+String(lenses.revision)+",\"lenses\":[";
+  String s=String("{\"sledPulseLimit\":")+String(MotionHW::SLED_PULSE_LIMIT)+",\"sledRevision\":"+String(sledRevision)+",\"encoder\":"+(encoderEnabled?"true":"false")+",\"encoderSupported\":true,\"pulseScale\":"+String(pulseScale,4)+",\"sled\":{\"length\":"+String(lengthMm,6)+",\"calMm\":"+String(calMm,3)+",\"calSteps\":"+String(calSteps,3)+",\"maxSpeed\":"+String(maxSpeed,3)+",\"homeSpeed\":"+String(homeSpeed,3)+",\"rapidSpeed\":"+String(rapidSpeed,3)+",\"accel\":"+String(accel,3)+",\"decel\":"+String(decel,3)+",\"pitch\":"+String(pitch,3)+",\"teeth\":"+String(teeth,0)+",\"fullSteps\":"+String(fullSteps,0)+",\"microsteps\":"+String(microsteps,0)+",\"gear\":"+String(gear,4)+"},\"activeLensId\":"+jstr(String(lenses.activeId))+",\"lensRevision\":"+String(lenses.revision)+",\"lenses\":[";
   for(uint32_t i=0;i<lenses.count;i++){if(i)s+=",";s+=lensJson(lenses.profiles[i]);}
   return s+"]}";
 }
@@ -187,13 +189,13 @@ String planJson(){
 }
 String statusJson(){
   const auto q=MotionHW::state();
-  return String("{\"device\":\"ESP32\",\"mode\":\"hardware\",\"encoderEnabled\":")+(encoderEnabled?"true":"false")+",\"encoderOK\":"+(encoderOK?"true":"false")+",\"encoderMapped\":"+(encoderMapped?"true":"false")+",\"encoderReady\":"+(encoderReady?"true":"false")+",\"encoderRaw\":"+String(encoderRaw)+",\"focalActual\":"+(encoderMapped?String(focalActual,3):String("null"))+",\"running\":"+(q.kind!=MotionHW::IDLE?"true":"false")+",\"motion\":"+jstr(q.kind==MotionHW::DRIVE?"drive":q.kind==MotionHW::HOME?"home":q.kind==MotionHW::JOG?"jog":"idle")+",\"homePhase\":"+jstr(MotionHW::homePhaseText(q.homePhase))+",\"armed\":"+(q.armed?"true":"false")+",\"homed\":"+(q.homed?"true":"false")+",\"zoomRef\":"+(q.zoomRef?"true":"false")+",\"limitA\":"+(q.a?"true":"false")+",\"limitB\":"+(q.b?"true":"false")+",\"estop\":"+(q.estop?"true":"false")+",\"fault\":"+jstr(MotionHW::faultText(q.fault))+",\"progress\":"+String(q.progress,5)+",\"elapsed\":"+String(q.elapsed,4)+",\"activeLensId\":"+jstr(String(lenses.activeId))+",\"lensRevision\":"+String(lenses.revision)+",\"plan\":"+planJson()+",\"sledSteps\":"+String(q.sled)+",\"lensSteps\":"+String(q.lens)+"}";
+  return String("{\"device\":\"ESP32\",\"mode\":\"hardware\",\"encoderEnabled\":")+(encoderEnabled?"true":"false")+",\"encoderOK\":"+(encoderOK?"true":"false")+",\"encoderMapped\":"+(encoderMapped?"true":"false")+",\"encoderReady\":"+(encoderReady?"true":"false")+",\"encoderRaw\":"+String(encoderRaw)+",\"focalActual\":"+(encoderMapped?String(focalActual,3):String("null"))+",\"running\":"+(q.kind!=MotionHW::IDLE?"true":"false")+",\"motion\":"+jstr(q.kind==MotionHW::ZOOM_REF?"zoomRef":q.kind==MotionHW::RAPID?"rapid":q.kind==MotionHW::DRIVE?"drive":q.kind==MotionHW::HOME?"home":q.kind==MotionHW::JOG?"jog":"idle")+",\"homePhase\":"+jstr(MotionHW::homePhaseText(q.homePhase,q.homeSide))+",\"armed\":"+(q.armed?"true":"false")+",\"homed\":"+(q.homed?"true":"false")+",\"refA\":"+(q.refA?"true":"false")+",\"refB\":"+(q.refB?"true":"false")+",\"spanSteps\":"+String(q.span)+",\"homeSide\":"+String(q.homeSide)+",\"sledRevision\":"+String(sledRevision)+",\"zoomRef\":"+(q.zoomRef?"true":"false")+",\"limitA\":"+(q.a?"true":"false")+",\"limitB\":"+(q.b?"true":"false")+",\"estop\":"+(q.estop?"true":"false")+",\"fault\":"+jstr(MotionHW::faultText(q.fault))+",\"progress\":"+String(q.progress,5)+",\"elapsed\":"+String(q.elapsed,4)+",\"activeLensId\":"+jstr(String(lenses.activeId))+",\"lensRevision\":"+String(lenses.revision)+",\"plan\":"+planJson()+",\"sledSteps\":"+String(q.sled)+",\"lensSteps\":"+String(q.lens)+"}";
 }
 String stepJson(){return String("{\"sledSteps\":")+String(sledSteps)+",\"lensSteps\":"+String(lensSteps)+"}";}
 void configReply(){sendJson(String("{\"config\":")+configJson()+",\"sledSteps\":"+String(sledSteps)+",\"lensSteps\":"+String(lensSteps)+"}");}
 void saveConfig(){
   prefs.putFloat("length",lengthMm);prefs.putFloat("calMm",calMm);prefs.putFloat("calSteps",calSteps);
-  prefs.putFloat("maxSpeed",maxSpeed);prefs.putFloat("accel",accel);prefs.putFloat("decel",decel);prefs.putFloat("pitch",pitch);prefs.putFloat("teeth",teeth);prefs.putFloat("fullSteps",fullSteps);prefs.putFloat("microsteps",microsteps);prefs.putFloat("gear",gear);
+  prefs.putFloat("maxSpeed",maxSpeed);prefs.putFloat("homeSpeed",homeSpeed);prefs.putFloat("rapidSpeed",rapidSpeed);prefs.putFloat("accel",accel);prefs.putFloat("decel",decel);prefs.putFloat("pitch",pitch);prefs.putFloat("teeth",teeth);prefs.putFloat("fullSteps",fullSteps);prefs.putFloat("microsteps",microsteps);prefs.putFloat("gear",gear);
 
 }
 const char* lensKey(){return encoderEnabled?"lenslib7":"lenslib4";}
@@ -210,7 +212,7 @@ void loadLensLibrary(){
 }
 void loadConfig(){
   lengthMm=prefs.getFloat("length",1000);calMm=prefs.getFloat("calMm",40);calSteps=prefs.getFloat("calSteps",3200);
-  maxSpeed=prefs.getFloat("maxSpeed",200);accel=prefs.getFloat("accel",80);decel=prefs.getFloat("decel",80);pitch=prefs.getFloat("pitch",2);teeth=prefs.getFloat("teeth",20);fullSteps=prefs.getFloat("fullSteps",200);microsteps=prefs.getFloat("microsteps",16);gear=prefs.getFloat("gear",1);
+  maxSpeed=prefs.getFloat("maxSpeed",200);homeSpeed=prefs.getFloat("homeSpeed",2.5);rapidSpeed=prefs.getFloat("rapidSpeed",100);if(!inRange(homeSpeed,.1,30))homeSpeed=2.5;if(!inRange(rapidSpeed,.1,1000))rapidSpeed=100;accel=prefs.getFloat("accel",80);decel=prefs.getFloat("decel",80);pitch=prefs.getFloat("pitch",2);teeth=prefs.getFloat("teeth",20);fullSteps=prefs.getFloat("fullSteps",200);microsteps=prefs.getFloat("microsteps",16);gear=prefs.getFloat("gear",1);
   encoderEnabled=prefs.getInt("encMode",0)==1;
   pulseScale=prefs.getFloat("encScale",0);if(!EncoderMap::scaleOK(pulseScale))pulseScale=0;
   loadLensLibrary();
@@ -281,7 +283,12 @@ void commitLensChange(){
   if(encoderEnabled)MotionHW::invalidateLens();sampleEncoder(true);configReply();
 }
 void updateMotion(){
-  hardware=MotionHW::state();running=hardware.kind!=MotionHW::IDLE;sledSteps=hardware.sled;lensSteps=hardware.lens;elapsed=hardware.elapsed;progress=hardware.progress;
+  const auto prev=hardware.kind;hardware=MotionHW::state();
+  if(hardware.kind==MotionHW::IDLE&&prev==MotionHW::RAPID)hasPlan=false;
+  if(hardware.homed&&hardware.refA&&hardware.refB&&hardware.span>0){
+    if(appliedSpan!=hardware.span){appliedSpan=hardware.span;lengthMm=(float)(hardware.span*((double)calMm/calSteps));prefs.putFloat("length",lengthMm);sledRevision++;}
+  }else appliedSpan=0;
+  running=hardware.kind!=MotionHW::IDLE;sledSteps=hardware.sled;lensSteps=hardware.lens;elapsed=hardware.elapsed;progress=hardware.progress;
   if(!hardware.armed)controlOwner="";
 }
 bool idle(){updateMotion();if(running){error(409,"Fahrt läuft");return false;}if(hardware.armed&&!controlMatches()){error(409,"Anderer Steuerclient hat die Freigabe");return false;}return true;}
@@ -289,7 +296,7 @@ bool readPlan(Plan &p){
   if(!idle()) return false;
   float zoom;
   if(!numberArg("distance",p.distance)||!numberArg("request",p.request)||!numberArg("zs",p.zs)||!numberArg("ze",p.ze)||!numberArg("f1",p.f1)||!numberArg("f2",p.f2)||!numberArg("zoom",zoom)) {error(400,"Fehlende oder ungültige Parameter");return false;}
-  if(!inRange(p.distance,1,lengthMm)||!inRange(p.request,.001,3600)||!inRange(p.zs,0,99)||!inRange(p.ze,1,100)||p.ze<=p.zs||!inRange(p.f1,1,2000)||!inRange(p.f2,1,2000)||(zoom!=0&&zoom!=1)||(requestArg("direction")!="ab"&&requestArg("direction")!="ba")){error(400,"Fahrtparameter prüfen");return false;}
+  if(!inRange(p.distance,1,lengthMm+0.00001f)||!inRange(p.request,.001,3600)||!inRange(p.zs,0,99)||!inRange(p.ze,1,100)||p.ze<=p.zs||!inRange(p.f1,1,2000)||!inRange(p.f2,1,2000)||(zoom!=0&&zoom!=1)||(requestArg("direction")!="ab"&&requestArg("direction")!="ba")){error(400,"Fahrtparameter prüfen");return false;}
   p.zoom=zoom!=0;p.ab=requestArg("direction")=="ab";
   if(requestArg("lensId")!=String(lenses.activeId)){error(409,"Objektivprofil hat sich geändert");return false;}
   const auto*lp=activeLens(lenses);
@@ -307,14 +314,15 @@ void previewRun(){
 void startRun(){
   Plan p;if(!readPlan(p)||!requireOwner())return;
   const auto q=MotionHW::state();const double spmm=(double)calSteps/calMm;
-  if(!q.homed){error(409,"Schlitten zuerst an A referenzieren");return;}
+  if(!q.homed||!q.refA||!q.refB||q.a||q.b){error(409,"Schlitten zuerst an A und B referenzieren");return;}
+  if(q.sled!=(p.ab?0:q.span)){error(409,"Zuerst Eilgang zum gewählten Startpunkt");return;}
   const LensProfile* curve=activeLens(lenses);
   if(p.zoom){
     if(encoderEnabled){if(!q.zoomRef||!syncZoom(true,p.f1)){error(409,"AS5600, Kalibrierung, Übersetzung und gemessene Startbrennweite prüfen");return;}curve=&motorCurve;}
     else if(!q.zoomRef||!curve||!validLensMap(*curve)){error(409,"Manuelle Zoomreferenz und Schritt-Kennlinie erforderlich");return;}
   }
   if(p.zoom&&encoderEnabled)MotionHW::setGuard(true);
-  if(!MotionHW::drive(p,spmm,lround(lengthMm*spmm),p.zoom?curve:nullptr)){MotionHW::setGuard(false);error(409,"Strecke, Endschalter, Startbrennweite oder maximale Pulsrate prüfen");return;}
+  if(!MotionHW::drive(p,spmm,q.span,p.zoom?curve:nullptr)){MotionHW::setGuard(false);error(409,"Strecke, Endschalter, Startbrennweite oder maximale Pulsrate prüfen");return;}
   startMm=q.sled/spmm;plan=p;hasPlan=true;updateMotion();sendJson(statusJson());
 }
 String networkJson(){
@@ -360,16 +368,28 @@ void setup(){
   registerApi("/api/stop",HTTP_POST,[]{MotionHW::stop();updateMotion();sendJson(statusJson());});
   registerApi("/api/reset",HTTP_POST,[]{if(!idle())return;MotionHW::stop();hasPlan=false;updateMotion();sendJson(statusJson());});
   registerApi("/api/sled/config",HTTP_POST,[]{
-    if(!idle())return;float l,m,s,v,a,b,p,t,f,u,g;
+    if(!idle())return;float l,m,s,v,a,b,p,t,f,u,g,hs=homeSpeed,rs=rapidSpeed;
+    if((requestHasArg("homeSpeed")&&!numberArg("homeSpeed",hs))||(requestHasArg("rapidSpeed")&&!numberArg("rapidSpeed",rs))||!inRange(hs,.1,30)||!inRange(rs,.1,1000)){error(400,"Referenz- oder Eilganggeschwindigkeit prüfen");return;}
     if(!numberArg("length",l)||!numberArg("calMm",m)||!numberArg("calSteps",s)||!numberArg("maxSpeed",v)||!numberArg("accel",a)||!numberArg("decel",b)||!numberArg("pitch",p)||!numberArg("teeth",t)||!numberArg("fullSteps",f)||!numberArg("microsteps",u)||!numberArg("gear",g)||!inRange(l,1,20000)||!inRange(m,.001,20000)||!inRange(s,.001,10000000)||!inRange(v,.1,1000)||!inRange(a,.1,10000)||!inRange(b,.1,10000)||!inRange(p,.1,25)||!inRange(t,1,300)||!inRange(f,1,1000)||!inRange(u,1,256)||!inRange(g,.01,1000)||t!=roundf(t)||f!=roundf(f)||u!=roundf(u)||l*s/m>1000000000){error(400,"Kalibrierwerte prüfen");return;}
-    const bool scaleChanged=(fabs((double)s/m-(double)calSteps/calMm)>0.000001)||MotionHW::state().sled>l*s/m;
-    lengthMm=l;calMm=m;calSteps=s;maxSpeed=v;accel=a;decel=b;pitch=p;teeth=t;fullSteps=f;microsteps=u;gear=g;if(scaleChanged)MotionHW::invalidateSled();saveConfig();updateMotion();configReply();
+    const bool scaleChanged=(fabs((double)s/m-(double)calSteps/calMm)>0.000001)||fabs(l-lengthMm)>0.00001;
+    lengthMm=l;calMm=m;calSteps=s;maxSpeed=v;homeSpeed=hs;rapidSpeed=rs;accel=a;decel=b;pitch=p;teeth=t;fullSteps=f;microsteps=u;gear=g;if(scaleChanged)MotionHW::invalidateSled();sledRevision++;saveConfig();updateMotion();configReply();
+  });
+  registerApi("/api/rapid",HTTP_POST,[]{
+    if(!idle()||!requireOwner())return;
+    const auto q=MotionHW::state();String side=requestArg("side");
+    if(requestArg("confirm")!="yes"||(side!="a"&&side!="b")||!q.homed||!q.refA||!q.refB||q.a||q.b){error(409,"Eilgang: beide Referenzen und freie Endschalter erforderlich");return;}
+    const int32_t target=side=="a"?0:q.span;
+    if(q.sled==target){hasPlan=false;sendJson(statusJson());return;}
+    const double ratio=(double)calSteps/calMm,cap=std::fmin((double)maxSpeed,(double)MotionHW::SLED_PULSE_LIMIT/ratio);
+    Plan p;p.zoom=false;p.ab=target>q.sled;p.distance=std::abs(target-q.sled)/ratio;p.request=std::fmin((double)rapidSpeed,cap);
+    if(!makeProfile(p.distance,true,p.request,cap,accel,decel,p.profile)||!MotionHW::drive(p,ratio,q.span,nullptr,true)){error(409,"Eilgang nicht möglich: Strecke, Rampen oder Freigabe prüfen");return;}
+    startMm=q.sled/ratio;plan=p;hasPlan=true;updateMotion();sendJson(statusJson());
   });
   registerApi("/api/jog",HTTP_POST,[]{
     if(!idle()||!requireOwner())return;float steps;if(!numberArg("steps",steps)||!inRange(steps,-1000,1000)||steps!=roundf(steps)||steps==0){error(400,"Schritte prüfen");return;}
     String axis=requestArg("axis");if(axis!="sled"&&axis!="lens"){error(400,"Unbekannte Achse");return;}
     if(axis=="sled"){
-      if(!MotionHW::jog(true,(int32_t)steps,lroundf(lengthMm*calSteps/calMm))){error(409,"Jog abgelehnt: Richtung, Grenzen oder Referenz prüfen.");return;}
+      if(!MotionHW::jog(true,(int32_t)steps,(hardware.refA&&hardware.refB)?hardware.span:lroundf(lengthMm*calSteps/calMm))){error(409,"Jog abgelehnt: Richtung, Grenzen oder Referenz prüfen.");return;}
     }else if(!encoderEnabled){
       if(!MotionHW::state().zoomRef||!MotionHW::jog(false,(int32_t)steps,0)){error(409,"Manuelle Zoomreferenz setzen; maximal 100 Pulse je Jog");return;}
     }else{
@@ -383,10 +403,14 @@ void setup(){
   registerApi("/api/home",HTTP_POST,[]{
     if(!idle()||!requireOwner())return;
     if(requestArg("axis")=="sled"){
-      const double ratio=(double)calSteps/calMm;const double searchSteps=((double)lengthMm+5)*ratio;
+      const double ratio=(double)calSteps/calMm;const double searchSteps=((double)lengthMm+std::fmax(20.0,lengthMm*.1))*ratio;
+      String side=requestArg("side");if(side!=""&&side!="a"&&side!="b"){error(400,"Referenzseite A oder B wählen");return;}
+      const double rate=std::fmin((double)MotionHW::HOME_SEARCH_PULSE_LIMIT,std::fmin((double)homeSpeed,(double)maxSpeed)*ratio);
+      const double interval=std::ceil(MotionHW::TICKS_PER_SEC/rate);
+      const int32_t minSpan=(int32_t)std::fmax(1.0,std::ceil(ratio)),maxSpan=(int32_t)std::fmin(2000000.0,std::floor(20000.0*ratio));
       const int32_t releaseSteps=(int32_t)std::fmin(500.0,std::floor(5.0*ratio));
       const int32_t clearSteps=(int32_t)std::fmax(1.0,std::fmin(releaseSteps/4.0,std::ceil(.5*ratio)));
-      if(requestArg("confirm")!="yes"||searchSteps<1||searchSteps>2000000||!MotionHW::home(lround(searchSteps),releaseSteps,clearSteps)){error(409,"Auto-Referenz verweigert: Richtung, Kalibrierung, Not-Aus und Endschalter prüfen");return;}
+      if(requestArg("confirm")!="yes"||searchSteps<1||searchSteps>2000000||interval>1000000||!MotionHW::home(lround(searchSteps),releaseSteps,clearSteps,side=="b",lround(lengthMm*ratio),(uint32_t)interval,minSpan,maxSpan)){error(409,"Auto-Referenz verweigert: Richtung, Kalibrierung, Not-Aus und Endschalter prüfen");return;}
     }else if(requestArg("axis")=="lens"){
       if(requestArg("confirm")!="yes"||!(encoderEnabled?syncZoom():MotionHW::syncLens(0))){error(409,"Zoomreferenz nicht möglich: Sensor bzw. manuellen Nullpunkt prüfen");return;}
     }else{error(400,"Unbekannte Achse");return;}
@@ -394,12 +418,14 @@ void setup(){
   });
   registerApi("/api/lens/position",HTTP_POST,[]{
     if(!idle()||!requireOwner())return;float f;int32_t target;
-    if(!MotionHW::state().zoomRef||(encoderEnabled&&!syncZoom())){error(409,"Zoomreferenz prüfen");return;}
+    if(encoderEnabled){
+      if(requestArg("confirm")!="yes"||!syncZoom()){error(409,"AS5600, Kalibrierung, Magnet und Übersetzung prüfen");return;}
+    }else if(!MotionHW::state().zoomRef){error(409,"Ohne Sensor zuerst manuell an der eingelernten Nullmarke referenzieren");return;}
     const LensProfile* curve=encoderEnabled?&motorCurve:activeLens(lenses);
     if(!curve||!numberArg("mm",f)||!lensPosition(*curve,f,target)){error(409,"Brennweite und Kennlinie prüfen");return;}
     int32_t a=curve->points[0].steps,b=curve->points[curve->count-1].steps;
     if(encoderEnabled)MotionHW::setGuard(true);
-    if(!MotionHW::moveLens(target,std::min(a,b),std::max(a,b))){MotionHW::setGuard(false);error(409,"Gemessene Position oder Ziel außerhalb der Kennlinie");return;}
+    if(!MotionHW::moveLens(target,std::min(a,b),std::max(a,b),true)){MotionHW::setGuard(false);error(409,"Gemessene Position oder Ziel außerhalb der Kennlinie");return;}
     hasPlan=false;updateMotion();sendJson(statusJson());
   });
   registerApi("/api/lens/new",HTTP_POST,[]{

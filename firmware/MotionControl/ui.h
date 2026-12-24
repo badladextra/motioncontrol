@@ -60,7 +60,7 @@ input[type=range]{height:24px;margin-top:2px}.seg{gap:4px}.seg button{min-height
 <body><main class="app">
 <div class="topbar"><header class="header"><div><div class="brand">MOTION CONTROL</div><div class="sub">Dolly · Schlitten & Zoom</div></div><button id="connection" class="status" data-state="demo" aria-label="Verbindung: Offline-Demo"><span class="led" aria-hidden="true"></span><span id="connectionText">Demo</span></button></header>
 <div class="transport" aria-label="Verbindungsart"><button id="modeDirect">WLAN direkt</button><button id="modeRouter">WLAN Router</button><button id="modeUSB">USB</button><button id="modeDemo">Demo</button></div>
-<div class="reference-strip"><button id="autoHome" class="small">Auto-Referenz A</button><span class="sub" id="homeStatus" role="status">Demo · virtuell</span></div>
+<div class="reference-strip"><button id="autoHome" class="small">Auto-Referenz A</button><button id="autoHomeB" class="small">Auto-Referenz B</button><span class="sub" id="homeStatus" role="status">Demo · virtuell</span></div>
 <div id="hwPanel" class="hidden" style="padding:8px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button id="armMotors" class="small primary">Motorfreigabe</button><button id="disarmMotors" class="small stop">Sperren / Stopp</button><span id="hwStatus" class="sub" role="status">Gesperrt</span></div><nav class="tabs" aria-label="Ansicht"><button class="active" data-page="drive">Fahrt</button><button data-page="sled">Schlitten</button><button data-page="lens">Objektiv</button></nav></div>
 <div class="viewport" id="viewport">
 <section id="drive" class="view active"><div class="grid">
@@ -69,6 +69,7 @@ input[type=range]{height:24px;margin-top:2px}.seg{gap:4px}.seg button{min-height
 <div class="track"><div class="rail"><div class="camera" id="camera"></div></div><div class="window"><div class="zoomrange" id="zone">ZOOM</div><div class="cursor" id="cursor"></div></div><div class="axislabels"><span>A · 0 mm</span><span id="railEnd">B · 1000 mm</span></div></div></div>
 <div class="card"><div class="section-head"><h2>Schlitten</h2><span>DM542 / DM542T</span></div>
 <div class="seg"><button id="ab" class="selected">A → B</button><button id="ba">B → A</button></div>
+<button id="gotoStart" class="primary" style="width:100%;margin-top:8px">Eilgang zu A</button><p class="sub" id="startStatus">Startpunkt A</p>
 <div class="formrow"><label for="distance">Fahrstrecke (mm)</label><input id="distance" type="number" min="1" max="1000" value="1000"></div><input id="distanceR" aria-label="Fahrstrecke" type="range" min="1" max="1000" step="1" value="1000">
 <div class="seg" style="margin-top:16px"><button id="modeSpeed" class="selected">Geschwindigkeit</button><button id="modeTime">Fahrtdauer</button></div>
 <div id="speedFields"><div class="formrow"><label for="velocity">Wunschgeschwindigkeit (mm/s)</label><input id="velocity" type="number" min=".1" max="200" step=".1" value="50"></div><input id="velocityR" type="range" aria-label="Wunschgeschwindigkeit" min=".1" max="200" step=".1" value="50"></div>
@@ -80,11 +81,11 @@ input[type=range]{height:24px;margin-top:2px}.seg{gap:4px}.seg button{min-height
 <div class="card"><div class="section-head"><h2>Zoom</h2><span>TMC2209 / NEMA 17</span></div>
 <div class="formrow"><label for="driveLens">Objektiv</label><select id="driveLens" style="width:min(190px,65%);text-align:left"></select></div><div class="sub" id="driveLensStatus">Nicht kalibriert</div>
 <label class="check"><input id="enableZoom" type="checkbox" checked>Zoom während der Fahrt aktiv</label>
-<div id="zoomFields"><button id="gotoZoomStart" style="width:100%;margin-top:8px">Startbrennweite anfahren</button><div class="formrow"><label for="zoomStart">Zoombeginn</label><output id="zsOut"></output></div><input id="zoomStart" aria-label="Zoombeginn in Prozent der Fahrt" type="range" min="0" max="99" value="20">
+<div id="zoomFields"><button id="gotoZoomStart" style="width:100%;margin-top:8px">Zoom-Referenz / Startbrennweite anfahren</button><div class="formrow"><label for="zoomStart">Zoombeginn</label><output id="zsOut"></output></div><input id="zoomStart" aria-label="Zoombeginn in Prozent der Fahrt" type="range" min="0" max="99" value="20">
 <div class="formrow"><label for="zoomEnd">Zoomende</label><output id="zeOut"></output></div><input id="zoomEnd" aria-label="Zoomende in Prozent der Fahrt" type="range" min="1" max="100" value="80">
 <div class="formrow"><label for="fromF">Startbrennweite (mm)</label><input id="fromF" type="number" min="1" max="2000" step=".1" value="24"></div><div class="formrow"><label for="toF">Endbrennweite (mm)</label><input id="toF" type="number" min="1" max="2000" step=".1" value="105"></div></div>
 </div></div>
-<div id="driveNote" class="notice">Demo: Es werden keine Motoren angesteuert. Vor einem realen Start müssen Schlitten und Zoommotor referenziert sein.</div></section>
+<div id="driveNote" class="notice">Demo: Es werden keine Motoren angesteuert. Vor einem realen Start A und B referenzieren, Eilgang zum Startpunkt und bei aktivem Zoom die Startbrennweite anfahren.</div></section>
 <section id="sled" class="view"><div class="grid"><div class="card"><div class="section-head"><h2>Schlitten kalibrieren</h2><span>DM542 / DM542T</span></div>
 <div class="formrow"><label for="sledLen">Nutzbare Länge (mm)</label><input id="sledLen" type="number" min="1" max="20000" value="1000"></div>
 <div class="section-head" style="margin-top:22px"><h2>Zahnriemen / Übersetzung</h2><span>Beispielwerte</span></div>
@@ -98,6 +99,10 @@ input[type=range]{height:24px;margin-top:2px}.seg{gap:4px}.seg button{min-height
 <div class="formrow"><label for="calMm">Gemessene Strecke (mm)</label><input id="calMm" type="number" min="1" max="20000" value="100"></div>
 <div class="formrow"><label for="calSteps">Motorschritte dieser Strecke</label><input id="calSteps" type="number" min="1" max="10000000" value="20000"></div>
 <div class="formrow"><label>Auflösung</label><output id="stepsPerMm">80.000 Schritte/mm</output></div>
+<div class="formrow"><label for="homeSpeed">Referenzgeschwindigkeit (mm/s)</label><input id="homeSpeed" type="number" min=".1" max="30" step=".1" value="2.5"></div>
+<div class="formrow"><label>Effektiv Referenz</label><output id="effectiveHome"></output></div>
+<div class="formrow"><label for="rapidSpeed">Eilgang (mm/s)</label><input id="rapidSpeed" type="number" min=".1" max="1000" step=".1" value="100"></div>
+<div class="formrow"><label>Effektiv Eilgang</label><output id="effectiveRapid"></output></div>
 <div class="formrow"><label for="maxSpeed">Max. Geschwindigkeit (mm/s)</label><input id="maxSpeed" type="number" min="1" max="1000" value="200"></div>
 <div class="formrow"><label>Nutzbares Geschwindigkeitslimit</label><output id="effectiveSpeed">200.0 mm/s</output></div>
 <div class="formrow"><label for="accel">Anfahrrampe (mm/s²)</label><input id="accel" type="number" min=".1" max="10000" step=".1" value="80"></div>
@@ -106,7 +111,7 @@ input[type=range]{height:24px;margin-top:2px}.seg{gap:4px}.seg button{min-height
 <div class="card"><div class="section-head"><h2>Referenz & Endschalter</h2><span class="pill" id="referenceMode">Demo</span></div>
 <div class="numbers" style="grid-template-columns:1fr 1fr"><div class="metric"><small>Motorschritte</small><strong id="sledSteps">0</strong></div><div class="metric"><small>Position</small><strong id="sledCalPos">0.0 <span>mm</span></strong></div></div>
 <div class="jog"><button data-sj="-1000">−1000</button><button data-sj="-100">−100</button><button data-sj="100">+100</button><button data-sj="1000">+1000</button></div>
-<div class="seg"><button id="homeSled">Auto-Referenz A</button><button id="setSledB">B erfassen</button></div>
+<div class="seg"><button id="homeSled">Auto-Referenz A</button><button id="setSledB">Auto-Referenz B</button></div>
 <div class="formrow"><span>Endschalter A</span><output id="limitA">—</output></div><div class="formrow"><span>Endschalter B</span><output id="limitB">—</output></div><p class="notice">A-Referenzfahrt erfolgt langsam in negativer Richtung. Vorher mit kurzen Jog-Schritten Richtung und Endschalter prüfen. B mit Abstand zum mechanischen Anschlag erfassen.</p></div></div></section>
 <section id="lens" class="view"><div class="grid"><div class="card hero"><div class="section-head"><h2>Objektivbibliothek</h2><span id="profileCount">1 / 12</span></div>
 <div class="formrow"><label for="lensProfile">Gespeichertes Objektiv</label><select id="lensProfile" style="width:min(260px,65%);text-align:left"></select></div>
@@ -123,6 +128,7 @@ input[type=range]{height:24px;margin-top:2px}.seg{gap:4px}.seg button{min-height
 <p class="notice">Motor-Vollschritte × Mikroschritte × Zähne Messzahnrad / Zähne Motorritzel. Vorzeichen entsprechend Drehrichtung. Erst ohne Objektivlast prüfen; ohne gültigen Wert bleibt der Sensor-Zoom gesperrt.</p></div><div class="formrow"><label>Motorposition (Pulse)</label><output id="lensSteps">0</output></div>
 <div class="jog"><button data-zj="-100">−100</button><button data-zj="-1">−1</button><button data-zj="-10">−10</button><button data-zj="10">+10</button><button data-zj="100">+100</button><button data-zj="1">+1</button></div>
 <div class="seg"><button id="zeroLens">Sensorreferenz übernehmen</button><button id="takePosition">Winkel anzeigen</button></div>
+<button id="zoomAutoRef" style="width:100%;margin-top:8px">Zoom-Referenzfahrt zur Startbrennweite</button>
 <div class="formrow"><label for="lensF">Brennweite am Objektiv (mm)</label><input id="lensF" type="number" min="1" max="2000" step=".1" value="24"></div>
 <div class="formrow"><label for="pointSteps" id="pointValueLabel">Sensorwert (0–4095)</label><input id="pointSteps" type="number" min="0" max="4095" step="1" value="0"></div>
 <div class="seg" style="margin-top:12px"><button id="savePoint" class="primary">Punkt speichern</button><button id="cancelPoint" class="hidden">Abbrechen</button></div><div id="pointMode" class="sub">Neuer Kalibrierungspunkt</div><p class="notice" id="encoderCalNote">Motoren sperren, Zoomring von Hand einstellen und die markierte Brennweite eingeben. Punkt speichern liest den aktuellen Sensorwert direkt. Mindestens drei Punkte, empfohlen 24/35/50/70/85/105 mm (nach Objektiv). Nicht gegen Anschläge drücken.</p></div>
@@ -132,7 +138,7 @@ input[type=range]{height:24px;margin-top:2px}.seg{gap:4px}.seg button{min-height
 </div><div class="dock" id="dock">
 <div class="actions" id="driveActions"><button id="start" class="primary">▶ Start</button><button id="stop" class="stop" disabled>■ Stopp</button><button id="reset">Reset</button></div>
 <div class="console"><div class="console-row"><span class="prompt">›</span><div class="console-current" id="commandLine">DEMO · Bereit</div><button id="toggleLog" aria-expanded="false" aria-controls="logBody">Log ▾</button></div><div id="logBody" class="log-body hidden"><div class="log-title"><span>VERLAUF</span><button id="clearLog">Leeren</button></div><pre id="logLines"></pre></div></div>
-<footer class="footer"><span id="message" aria-live="polite">Lokale Demo · keine Motorfreigabe</span><span>v0.8 · Motion Control</span></footer></div>
+<footer class="footer"><span id="message" aria-live="polite">Lokale Demo · keine Motorfreigabe</span><span>v0.9 · Motion Control</span></footer></div>
 </main>
 <dialog id="networkDialog"><div class="section-head"><h2>Verbindungseinstellungen</h2><button class="small" id="closeNet">Schließen</button></div><p class="notice" id="netInfo">Direkt und über Router erreichbar, sobald ein ESP32 verbunden ist.</p><button id="wifiSettings" style="width:100%">Tablet-WLAN-Einstellungen</button>
 <label class="sub" for="routerIp">Controller-IP im Router-WLAN</label><input id="routerIp" inputmode="decimal" placeholder="192.168.1.100" autocomplete="off"><button id="connectRouter" class="primary" style="width:100%">Router-IP öffnen</button>
@@ -144,12 +150,12 @@ const n=(id)=>Number($(id).value);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const finite=(...v)=>v.every(Number.isFinite);
 const storageKey="motion-control-v1";
-const defaults={sled:{length:1000,calMm:40,calSteps:3200,maxSpeed:200,accel:80,decel:80,pitch:2,teeth:20,fullSteps:200,microsteps:16,gear:1},lenses:[{id:"1",name:"Lumix S 24–105",points:[]}],activeLensId:"1",lensRevision:0};
+const defaults={sled:{length:1000,calMm:40,calSteps:3200,maxSpeed:200,homeSpeed:2.5,rapidSpeed:100,accel:80,decel:80,pitch:2,teeth:20,fullSteps:200,microsteps:16,gear:1},lenses:[{id:"1",name:"Lumix S 24–105",points:[]}],activeLensId:"1",lensRevision:0};
 function normalizeConfig(c){
   let list=Array.isArray(c?.lenses)&&c.lenses.length?c.lenses:c?.lens?[{...c.lens,id:"1"}]:structuredClone(defaults.lenses);
   list=list.map(p=>({...p,id:String(p.id),points:Array.isArray(p.points)?p.points:[]}));
   let id=String(c?.activeLensId||list[0].id);if(!list.some(p=>p.id===id))id=list[0].id;
-  return {sled:{...defaults.sled,...c?.sled},lenses:list,activeLensId:id,lensRevision:Number(c?.lensRevision||0),encoder:!!c?.encoder,encoderSupported:!!c?.encoderSupported,pulseScale:Number(c?.pulseScale||0),sledPulseLimit:Number(c?.sledPulseLimit||0)};
+  return {sled:{...defaults.sled,...c?.sled},lenses:list,activeLensId:id,lensRevision:Number(c?.lensRevision||0),sledRevision:Number(c?.sledRevision||0),encoder:!!c?.encoder,encoderSupported:!!c?.encoderSupported,pulseScale:Number(c?.pulseScale||0),sledPulseLimit:Number(c?.sledPulseLimit||0)};
 }
 let config=normalizeConfig(defaults);
 try{const saved=JSON.parse(localStorage.getItem(storageKey)||"null");if(saved&&saved.sled)config=normalizeConfig(saved)}catch(e){}
@@ -169,12 +175,19 @@ let lastPhase="",lastZoomPhase="",lastLive="";
 function logEvent(message){const line=String(message);const stamp=new Date().toLocaleTimeString("de-AT",{hour12:false});historyLines.push(stamp+"  "+line);if(historyLines.length>80)historyLines.shift();$("logLines").textContent=historyLines.join("\n");$("logBody").scrollTop=$("logBody").scrollHeight;}
 function msg(message){$("message").textContent=message;logEvent(message);if(!running){lastLive=String(message);renderConsole();}}
 function hardwareMode(){return remoteContext&&remoteStatus?.mode==="hardware";}
+function bothRefs(r=remoteStatus){return !!(r?.homed&&r.refA&&r.refB&&r.spanSteps>0);}
+function atStart(r=remoteStatus){return bothRefs(r)&&r.sledSteps===(direction==="ab"?0:r.spanSteps);}
+function referenceText(r){return (r.refA?"A referenziert":"A fehlt")+" · "+(r.refB?"B referenziert":"B fehlt");}
 function updateHardware(){
   const h=hardwareMode(),r=remoteStatus;$("hwPanel").classList.toggle("hidden",!h);
   $("referenceMode").textContent=h?"Hardware":"Demo";
   const refDisabled=locked||remoteContext&&!online||h&&(!ownArm||!r.armed||r.estop||r.limitA&&r.limitB||r.running);
   $("autoHome").disabled=$("homeSled").disabled=refDisabled;
-  $("homeStatus").textContent=h?(r.motion==="home"&&r.running?(r.homePhase||"Referenzfahrt läuft"):r.homed?"A referenziert":r.fault||"A nicht referenziert"):remoteContext?"Controller-Verbindung prüfen":"Demo · virtuelle Referenz";
+  $("autoHomeB").disabled=$("setSledB").disabled=refDisabled||h&&typeof r.refB!=="boolean";
+  $("gotoStart").disabled=refDisabled||h&&(!bothRefs(r)||r.limitA||r.limitB||atStart(r));
+  $("gotoStart").textContent="Eilgang zu "+(direction==="ab"?"A":"B");
+  $("startStatus").textContent=h?(typeof r.refA!=="boolean"?"Firmware v0.9 erforderlich":!bothRefs(r)?"Zuerst A und B referenzieren":atStart(r)?"Startpunkt erreicht":("Vor Aufnahme: Eilgang zu "+(direction==="ab"?"A":"B"))):"Startpunkt "+(direction==="ab"?"A":"B");
+  $("homeStatus").textContent=h?(r.motion==="home"&&r.running?(r.homePhase||"Referenzfahrt läuft"):r.fault||((typeof r.refA==="boolean")?referenceText(r):"Firmware v0.9 erforderlich")):remoteContext?"Controller-Verbindung prüfen":"Demo · virtuelle Referenz";
   const switchDisabled=(!remoteContext||online)&&(running||h&&r.armed);
   for(const id of ["modeDirect","modeRouter","modeUSB","modeDemo","wifiSettings","connectRouter","joinRouter","leaveRouter"])$(id).disabled=switchDisabled;
   const mode=usbTransport?"modeUSB":remoteContext?(location.hostname==="192.168.4.1"?"modeDirect":"modeRouter"):"modeDemo";
@@ -193,7 +206,7 @@ function updateHardware(){
   $("encoderAngle").textContent=h&&online&&r.encoderOK?((r.encoderRaw*360/4096).toFixed(2)+"° · "+r.encoderRaw):"—";
   $("encoderFocal").textContent=h&&online&&r.encoderMapped&&Number.isFinite(r.focalActual)?r.focalActual.toFixed(1)+" mm":"—";
   $("saveEncoderScale").disabled=locked||!enc||remoteContext&&(!online||!h||r.armed||r.encoderOK===undefined);
-  if(!h){$("pointSteps").disabled=locked;$("savePoint").disabled=locked;$("takePosition").disabled=locked;return;}
+  if(!h){$("zoomAutoRef").disabled=$("gotoZoomStart").disabled=locked||remoteContext&&!online;$("pointSteps").disabled=locked;$("savePoint").disabled=locked;$("takePosition").disabled=locked;return;}
   $("pointSteps").disabled=true;
   $("savePoint").disabled=locked||!online||(enc?r.armed||!r.encoderOK:!ownArm||!r.armed||!r.zoomRef);
   $("takePosition").disabled=locked||!online||(enc?!r.encoderOK:!r.zoomRef);
@@ -202,13 +215,14 @@ function updateHardware(){
   if(!r.armed)ownArm=false;
   $("armMotors").disabled=!online||r.armed||r.estop||r.limitA&&r.limitB;
   $("disarmMotors").disabled=!online||!r.armed;
-  $("hwStatus").textContent=!online?"Verbindung fehlt":(r.armed?(ownArm?"Freigegeben":"Anderer Client"):"Gesperrt")+" · A "+(r.homed?"referenziert":"nicht referenziert")+" · Zoom "+(r.zoomRef?"referenziert":"nicht referenziert")+(r.estop?" · NOT-AUS OFFEN":"")+(r.fault?" · "+r.fault:"");
-  $("gotoZoomStart").disabled=!online||!ownArm||!r.armed||!r.zoomRef||(config.encoder&&!r.encoderReady)||r.running;
-  $("driveNote").textContent="Hardware · reale Fahrt erst nach Freigabe und A-Referenz. Zoom: gewählten Modus kalibrieren, referenzieren und Startbrennweite anfahren; Not-Aus separat.";
+  $("hwStatus").textContent=!online?"Verbindung fehlt":(r.armed?(ownArm?"Freigegeben":"Anderer Client"):"Gesperrt")+" · "+referenceText(r)+" · Zoom "+(r.zoomRef?"referenziert":"nicht referenziert")+(r.estop?" · NOT-AUS OFFEN":"")+(r.fault?" · "+r.fault:"");
+  $("gotoZoomStart").textContent=config.encoder?"Zoom automatisch referenzieren / Start anfahren":"Zoom-Startbrennweite anfahren";
+  $("zoomAutoRef").disabled=$("gotoZoomStart").disabled=!online||!ownArm||!r.armed||(config.encoder?!r.encoderReady:!r.zoomRef)||r.running;
+  $("driveNote").textContent="Hardware · reale Fahrt erst nach Freigabe, A- und B-Referenz und Eilgang zum gewählten Startpunkt. Zoom: gewählten Modus kalibrieren, referenzieren und Startbrennweite anfahren; Not-Aus separat.";
 }
 function updateDock(){
   $("driveActions").classList.toggle("hidden",currentPage!=="drive"&&!running);
-  $("start").disabled=locked||remoteContext&&!online||hardwareMode()&&(!ownArm||!remoteStatus.armed||!remoteStatus.homed||$("enableZoom").checked&&(!remoteStatus.zoomRef||(config.encoder&&!remoteStatus.encoderReady)));
+  $("start").disabled=locked||remoteContext&&!online||hardwareMode()&&(!ownArm||!remoteStatus.armed||!bothRefs(remoteStatus)||!atStart(remoteStatus)||remoteStatus.limitA||remoteStatus.limitB||$("enableZoom").checked&&(!remoteStatus.zoomRef||(config.encoder&&!remoteStatus.encoderReady)));
   $("reset").disabled=locked||remoteContext&&!online;
   $("stop").disabled=(!running&&!(hardwareMode()&&remoteStatus.armed))||remoteContext&&!online;
   updateHardware();
@@ -235,8 +249,8 @@ function renderConsole(){
     if(zp!==lastZoomPhase){logEvent(zp);lastZoomPhase=zp;}
     const z=p.zoom?clamp((progress*100-p.zs)/(p.ze-p.zs),0,1):0;
     const pos=hardwareMode()?sledSteps/(config.sled.calSteps/config.sled.calMm):p.direction==="ab"?progress*p.distance:config.sled.length-progress*p.distance;
-    text=phase+" · "+zp+" | "+pos.toFixed(1)+" mm · "+atTime(q,t).v.toFixed(1)+" mm/s Soll · "+(hardwareMode()?actualFocal():(p.f1+(p.f2-p.f1)*z).toFixed(1))+" mm";
-  }else if(hardwareMode()&&running){text=remoteStatus.motion==="home"?"Auto-Referenz · "+(remoteStatus.homePhase||"A suchen"):"Achse verfährt";}
+    text=(hardwareMode()&&remoteStatus.motion==="rapid"?"Eilgang · ":"")+phase+" · "+zp+" | "+pos.toFixed(1)+" mm · "+atTime(q,t).v.toFixed(1)+" mm/s Soll · "+(hardwareMode()?actualFocal():(p.f1+(p.f2-p.f1)*z).toFixed(1))+" mm";
+  }else if(hardwareMode()&&running){text=remoteStatus.motion==="home"?"Auto-Referenz · "+(remoteStatus.homePhase||"Schalter suchen"):remoteStatus.motion==="zoomRef"?"Zoom-Referenzfahrt":"Achse verfährt";}
   else if(lastPhase){text=progress>=.9999?"Fahrt beendet":"Fahrt gestoppt";logEvent(text);lastPhase=lastZoomPhase="";lastLive=text;}
   else text=lastLive||(remoteContext?"ESP32 · Bereit":"DEMO · Bereit");
   $("commandLine").textContent=text;$("commandLine").title=text;
@@ -273,7 +287,7 @@ const points=lens().points;
 if($("enableZoom").checked&&validMap(points)&&(f1<points[0].mm||f1>points.at(-1).mm||f2<points[0].mm||f2>points.at(-1).mm))throw Error("Brennweite außerhalb der gespeicherten Kennlinie.");
 return {lensId:config.activeLensId,distance,duration:profile.total,request,mode:driveMode,zs,ze,f1,f2,zoom:$("enableZoom").checked?1:0,direction,profile};}
 function syncInputs(){let len=config.sled.length;for(let id of ["distance","distanceR"])$(id).max=len;
-let d=clamp(n("distance")||len,1,len);$("distance").value=$("distanceR").value=d;
+let d=clamp(n("distance")||len,1,len);$("distance").value=d;$("distanceR").value=d;
 const vmax=effectiveMaxSpeed();
 $("velocity").max=$("velocityR").max=vmax;
 if(n("velocity")>vmax)$("velocity").value=$("velocityR").value=vmax;
@@ -292,14 +306,14 @@ let offset=hardwareMode()?sledSteps/(config.sled.calSteps/config.sled.calMm):pla
 let z=plan.zoom?clamp((progress*100-plan.zs)/(plan.ze-plan.zs),0,1):0;
 let fraction=clamp(offset/config.sled.length,0,1);
 $("pos").innerHTML=offset.toFixed(1)+" <span>mm</span>";$("focal").innerHTML=(hardwareMode()?actualFocal(): (plan.f1+(plan.f2-plan.f1)*z).toFixed(1))+" <span>mm</span>";$("time").innerHTML=elapsed.toFixed(1)+" <span>s</span>";$("percent").innerHTML=Math.round(progress*100)+" <span>%</span>";
-$("liveSpeed").textContent=(running&&plan.profile?atTime(plan.profile,elapsed).v:0).toFixed(2)+" mm/s";
+$("liveSpeed").textContent=(running&&plan.profile&&(!hardwareMode()||["drive","rapid"].includes(remoteStatus.motion))?atTime(plan.profile,elapsed).v:0).toFixed(2)+" mm/s";
 $("camera").style.left=$("cursor").style.left=(fraction*100)+"%";
 let origin=hardwareMode()?(Number.isFinite(plan.startMm)?plan.startMm:offset):plan.direction==="ab"?0:config.sled.length;
 let left=(plan.direction==="ab"?origin+plan.distance*plan.zs/100:origin-plan.distance*plan.ze/100)/config.sled.length*100;
 $("zone").style.left=left+"%";$("zone").style.width=(plan.distance*(plan.ze-plan.zs)/config.sled.length)+"%";$("zone").style.display=plan.zoom?"flex":"none";
-$("driveStatus").textContent=remoteContext&&!online?"Werte nicht aktuell":running?(hardwareMode()&&remoteStatus.motion==="home"?(remoteStatus.homePhase||"Referenzfahrt"):hardwareMode()&&remoteStatus.motion==="jog"?"Jog":"Fahrt läuft"):hardwareMode()&&remoteStatus.homed&&!activePlan?"A referenziert":progress>=1?"Fahrt abgeschlossen":progress>0?"Gestoppt":"Bereit";renderConsole();updateDock();
+$("driveStatus").textContent=remoteContext&&!online?"Werte nicht aktuell":running?(hardwareMode()&&remoteStatus.motion==="home"?(remoteStatus.homePhase||"Referenzfahrt"):hardwareMode()&&remoteStatus.motion==="zoomRef"?"Zoom-Referenzfahrt":hardwareMode()&&remoteStatus.motion==="jog"?"Achse verfährt":hardwareMode()&&remoteStatus.motion==="rapid"?"Eilgang":"Fahrt läuft"):hardwareMode()&&remoteStatus.homed&&!activePlan?referenceText(remoteStatus):progress>=1?"Fahrt abgeschlossen":progress>0?"Gestoppt":"Bereit";renderConsole();updateDock();
 }
-function lock(on){locked=on;for(let id of ["ab","ba","distance","distanceR","duration","durationR","velocity","velocityR","modeSpeed","modeTime","enableZoom","start","reset","sledLen","calMm","calSteps","maxSpeed","accel","decel","pitch","teeth","fullSteps","microsteps","gear","calcBelt","saveSled","homeSled","setSledB","lensName","lensF","pointSteps","encoderScale","saveEncoderScale","savePoint","zeroLens","takePosition","cancelPoint","newLens","copyLens","deleteLens","renameLens","lensProfile","driveLens"])$(id).disabled=on;for(let e of document.querySelectorAll("[data-sj],[data-zj],[data-delete],[data-edit]"))e.disabled=on;$("newLens").disabled=$("copyLens").disabled=on||config.lenses.length>=12;$("deleteLens").disabled=on||config.lenses.length<=1;syncInputs()}
+function lock(on){locked=on;for(let id of ["ab","ba","distance","distanceR","duration","durationR","velocity","velocityR","modeSpeed","modeTime","enableZoom","start","reset","sledLen","calMm","calSteps","maxSpeed","homeSpeed","rapidSpeed","accel","decel","pitch","teeth","fullSteps","microsteps","gear","calcBelt","saveSled","homeSled","setSledB","lensName","lensF","pointSteps","encoderScale","saveEncoderScale","savePoint","zeroLens","takePosition","cancelPoint","newLens","copyLens","deleteLens","renameLens","lensProfile","driveLens"])$(id).disabled=on;for(let e of document.querySelectorAll("[data-sj],[data-zj],[data-delete],[data-edit]"))e.disabled=on;$("newLens").disabled=$("copyLens").disabled=on||config.lenses.length>=12;$("deleteLens").disabled=on||config.lenses.length<=1;syncInputs()}
 function setPointMode(old=null){editingOriginal=old;const isEdit=old!==null;$("pointMode").textContent=isEdit?"Punkt bearbeiten · "+old+" mm":"Neuer Kalibrierungspunkt";$("savePoint").textContent=isEdit?"Änderung speichern":"Punkt speichern";$("cancelPoint").classList.toggle("hidden",!isEdit);if(!isEdit)$("pointSteps").value=hardwareMode()&&config.encoder?(remoteStatus?.encoderRaw??0):lensSteps;}
 function editPoint(mm){if(locked)return;let p=lens().points.find(x=>x.mm===mm);if(!p)return;setPointMode(mm);$("lensF").value=p.mm;$("pointSteps").value=p.steps;msg("Kalibrierungspunkt bearbeiten · "+p.mm+" mm");}
 function renderProfiles(){
@@ -319,26 +333,26 @@ for(let p of arr){let tr=document.createElement("tr"),td1=document.createElement
 $("mappingStatus").textContent=validMap(arr)?"Interpolation bereit":"Nicht kalibriert";$("lensSteps").textContent=lensSteps;
 let ok=validMap(arr);$("driveLensStatus").textContent=ok?arr[0].mm+"–"+arr.at(-1).mm+" mm · "+arr.length+" Punkte":"Nicht kalibriert";
 }
-function renderConfig(){$("encoderScale").value=config.pulseScale||0;let s=config.sled;$("sledLen").value=s.length;$("calMm").value=s.calMm;$("calSteps").value=s.calSteps;$("maxSpeed").value=s.maxSpeed;$("accel").value=s.accel;for(let k of ["decel","pitch","teeth","fullSteps","microsteps","gear"])$(k).value=s[k]??defaults.sled[k];updateScale();renderProfiles();drawMap();syncInputs()}
-function updateScale(){let ratio=n("calSteps")/n("calMm");const cap=effectiveMaxSpeed({maxSpeed:n("maxSpeed"),calMm:n("calMm"),calSteps:n("calSteps")});$("effectiveSpeed").textContent=Number.isFinite(cap)&&cap>0?cap.toFixed(1)+" mm/s":"—";$("stepsPerMm").textContent=Number.isFinite(ratio)?ratio.toFixed(3)+" Schritte/mm":"—";$("sledSteps").textContent=sledSteps;$("sledCalPos").innerHTML=(sledSteps/(config.sled.calSteps/config.sled.calMm)).toFixed(1)+" <span>mm</span>";$("limitA").textContent=hardwareMode()?(remoteStatus.limitA?"OFFEN / aktiv":"Geschlossen"):sledSteps===0?"Aktiv (Demo)":"Frei";$("limitB").textContent=hardwareMode()?(remoteStatus.limitB?"OFFEN / aktiv":"Geschlossen"):sledSteps>=Math.round(config.sled.length*config.sled.calSteps/config.sled.calMm)?"Aktiv (Demo)":"Frei";}
-function validStatus(r){return r&&r.device==="ESP32"&&(r.mode!=="hardware"||["armed","homed","zoomRef","limitA","limitB","estop"].every(k=>typeof r[k]==="boolean"))&&(r.mode==="simulation"||r.mode==="hardware")&&typeof r.running==="boolean"&&finite(r.progress,r.sledSteps,r.lensSteps)&&r.progress>=0&&r.progress<=1&&(!r.running||(r.mode==="hardware"&&["home","jog"].includes(r.motion))||(r.plan&&r.plan.profile&&Number.isFinite(r.elapsed)));}
+function renderConfig(){$("encoderScale").value=config.pulseScale||0;let s=config.sled;$("sledLen").value=s.length;$("calMm").value=s.calMm;$("calSteps").value=s.calSteps;$("maxSpeed").value=s.maxSpeed;$("homeSpeed").value=s.homeSpeed;$("rapidSpeed").value=s.rapidSpeed;$("accel").value=s.accel;for(let k of ["decel","pitch","teeth","fullSteps","microsteps","gear"])$(k).value=s[k]??defaults.sled[k];updateScale();renderProfiles();drawMap();syncInputs()}
+function updateScale(){let ratio=n("calSteps")/n("calMm");const cap=effectiveMaxSpeed({maxSpeed:n("maxSpeed"),calMm:n("calMm"),calSteps:n("calSteps")});$("effectiveHome").textContent=Number.isFinite(ratio)&&ratio>0?Math.min(n("homeSpeed"),n("maxSpeed"),2000/ratio).toFixed(2)+" mm/s":"—";$("effectiveRapid").textContent=Number.isFinite(cap)&&cap>0?Math.min(n("rapidSpeed"),cap).toFixed(1)+" mm/s":"—";$("effectiveSpeed").textContent=Number.isFinite(cap)&&cap>0?cap.toFixed(1)+" mm/s":"—";$("stepsPerMm").textContent=Number.isFinite(ratio)?ratio.toFixed(3)+" Schritte/mm":"—";$("sledSteps").textContent=sledSteps;$("sledCalPos").innerHTML=(sledSteps/(config.sled.calSteps/config.sled.calMm)).toFixed(1)+" <span>mm</span>";$("limitA").textContent=hardwareMode()?(remoteStatus.limitA?"OFFEN / aktiv":"Geschlossen"):sledSteps===0?"Aktiv (Demo)":"Frei";$("limitB").textContent=hardwareMode()?(remoteStatus.limitB?"OFFEN / aktiv":"Geschlossen"):sledSteps>=Math.round(config.sled.length*config.sled.calSteps/config.sled.calMm)?"Aktiv (Demo)":"Frei";}
+function validStatus(r){return r&&r.device==="ESP32"&&(r.mode!=="hardware"||["armed","homed","zoomRef","limitA","limitB","estop"].every(k=>typeof r[k]==="boolean"))&&(r.mode==="simulation"||r.mode==="hardware")&&typeof r.running==="boolean"&&finite(r.progress,r.sledSteps,r.lensSteps)&&r.progress>=0&&r.progress<=1&&(!r.running||(r.mode==="hardware"&&["home","jog","zoomRef"].includes(r.motion))||(r.plan&&r.plan.profile&&Number.isFinite(r.elapsed)));}
 async function refresh(){
   if(!remoteContext||busy||refreshing)return;refreshing=true;
   try{
     const r=await api("/api/status");if(!validStatus(r))throw Error("Keine gültige ESP32-Statusantwort");
     if(r.mode==="hardware"&&r.armed&&ownArm){await api("/api/heartbeat",{});}
-    if(!hasRemoteConfig||(r.encoderEnabled!==undefined&&r.encoderEnabled!==config.encoder)||(r.lensRevision!==undefined&&Number(r.lensRevision)!==config.lensRevision)){let c=await api("/api/config");config=normalizeConfig(c);hasRemoteConfig=true;renderConfig();}
+    if(!hasRemoteConfig||(r.encoderEnabled!==undefined&&r.encoderEnabled!==config.encoder)||(r.lensRevision!==undefined&&Number(r.lensRevision)!==config.lensRevision)||(r.sledRevision!==undefined&&Number(r.sledRevision)!==config.sledRevision)){let full=Math.abs(n("distance")-config.sled.length)<.001;let c=await api("/api/config");config=normalizeConfig(c);if(full)$("distance").value=config.sled.length;hasRemoteConfig=true;renderConfig();}
     const wasHardware=hardwareMode();remoteStatus=r;if(!wasHardware&&hardwareMode())syncInputs();lastSeen=performance.now();progress=r.progress;elapsed=r.elapsed||0;running=r.running;
     if(r.plan&&r.plan.profile)activePlan=r.plan;else activePlan=null;
     if(r.mode==="hardware"&&r.motion==="home"&&r.running){lastLive="Auto-Referenz läuft";}
-    if(r.mode==="hardware"&&!r.running&&lastLive==="Auto-Referenz läuft"){lastLive=r.homed?"Auto-Referenz abgeschlossen · A = 0":(r.fault||"Referenz abgebrochen");logEvent(lastLive);}
+    if(r.mode==="hardware"&&!r.running&&lastLive==="Auto-Referenz läuft"){lastLive=r.homed?"Auto-Referenz abgeschlossen · "+referenceText(r):(r.fault||"Referenz abgebrochen");logEvent(lastLive);}
     sledSteps=r.sledSteps;lensSteps=r.lensSteps;
     setConnection("connected");if(running!==locked)lock(running);
     $("lensSteps").textContent=lensSteps;updateScale();view();
   }catch(e){setConnection("disconnected");view();}
   finally{refreshing=false;}
 }
-const actionLabels={"/api/start":"Fahrt starten","/api/stop":"Fahrt stoppen","/api/reset":"Fahrt zurücksetzen","/api/sled/config":"Schlittenprofil speichern","/api/lens/point":"Objektivpunkt speichern","/api/lens/delete":"Objektivpunkt löschen","/api/lens/new":"Objektiv anlegen","/api/lens/copy":"Objektiv kopieren","/api/lens/select":"Objektiv auswählen","/api/lens/rename":"Objektiv umbenennen","/api/lens/remove":"Objektiv entfernen","/api/home":"Referenz setzen","/api/jog":"Achse verfahren","/api/network/connect":"Router verbinden","/api/network/disconnect":"Router trennen"};
+const actionLabels={"/api/start":"Fahrt starten","/api/stop":"Fahrt stoppen","/api/reset":"Fahrt zurücksetzen","/api/sled/config":"Schlittenprofil speichern","/api/lens/point":"Objektivpunkt speichern","/api/lens/delete":"Objektivpunkt löschen","/api/lens/new":"Objektiv anlegen","/api/lens/copy":"Objektiv kopieren","/api/lens/select":"Objektiv auswählen","/api/lens/rename":"Objektiv umbenennen","/api/lens/remove":"Objektiv entfernen","/api/home":"Referenz setzen","/api/jog":"Achse verfahren","/api/rapid":"Eilgang zum Startpunkt","/api/network/connect":"Router verbinden","/api/network/disconnect":"Router trennen"};
 async function op(path,body,onLocal){
   if(busy)throw Error("Controller beschäftigt");
   if(remoteContext&&!online)throw Error("Controller nicht erreichbar");
@@ -355,7 +369,7 @@ async function op(path,body,onLocal){
       else if(r.sledSteps!==undefined){updateScale();drawMap();}
     }else onLocal?.();
     logEvent((remoteContext?"ACK":"DEMO")+" · "+label);
-    if(!running){lastLive=label+" · OK";renderConsole();}
+    if(!running){lastLive=label+" · OK";renderConsole();}view();
     return r;
   }catch(e){msg("FEHLER · "+e.message);throw e;}finally{busy=false;}
 }
@@ -393,25 +407,33 @@ bind("modeSpeed",()=>{driveMode="speed";activePlan=null;progress=elapsed=0;syncI
 for(let v of ["ab","ba"])bind(v,()=>{direction=v;progress=elapsed=0;activePlan=null;$("ab").classList.toggle("selected",v==="ab");$("ba").classList.toggle("selected",v==="ba");syncInputs();scheduleDriveFeedback()});
 bind("armMotors",async()=>{if(!hardwareMode()||!online)return;if(!confirm("Nur nach mechanischer Prüfung, Endschaltertest und funktionsfähigem unabhängigem Not-Aus freigeben. Abstand halten. Motoren können Haltemoment aufbauen."))return;const r=await op("/api/arm",{confirm:"yes"});ownArm=!!r?.armed;updateDock();msg(ownArm?"Motorfreigabe aktiv":"Nicht freigegeben");});
 bind("disarmMotors",async()=>{await op("/api/disarm",{});ownArm=false;running=false;lock(false);view();msg("Motorpulse gesperrt; Referenzen verloren");});
-bind("gotoZoomStart",async()=>{const f=n("fromF");if(hardwareMode()&&!confirm("Zoommotor bewegt sich langsam zur kalibrierten Startbrennweite. Objektivanschläge frei?"))return;await op("/api/lens/position",{mm:f},()=>{const target=interpolate(f,lens().points);if(target===null)throw Error("Objektiv zuerst kalibrieren");lensSteps=target;drawMap()});});
+async function referenceZoom(){const f=n("fromF");if(hardwareMode()&&!confirm("Zoommotor referenziert sich (AS5600) oder nutzt die manuelle Referenz und fährt langsam zur kalibrierten Startbrennweite. Objektivanschläge frei?"))return;await op("/api/lens/position",{mm:f,confirm:"yes"},()=>{const target=interpolate(f,lens().points);if(target===null)throw Error("Objektiv zuerst kalibrieren");lensSteps=target;drawMap()});}
+bind("gotoZoomStart",referenceZoom);bind("zoomAutoRef",referenceZoom);
 bind("start",async()=>{clearTimeout(paramFeedbackTimer);paramFeedbackPending=false;let p=capture();activePlan=p;progress=elapsed=0;lastPhase=lastZoomPhase="";let {profile,...params}=p;await op("/api/start",params,()=>{running=true;started=performance.now()});if(online)running=true;lock(true);msg(online?(hardwareMode()?"Reale Fahrt gestartet":"Simulationsfahrt am ESP32 gestartet"):"Lokale Simulationsfahrt gestartet")});
 bind("stop",async()=>{const r=await op("/api/stop",{},()=>{});if(r&&validStatus(r)){progress=r.progress;elapsed=r.elapsed||0;}running=false;ownArm=false;lock(false);view();msg("Fahrt gestoppt; bei Hardware erneut referenzieren")});
 bind("reset",async()=>{await op("/api/reset",{},()=>{});running=false;activePlan=null;progress=elapsed=0;lock(false);view();msg("Fahrt zurückgesetzt")});
-for(let id of ["calMm","calSteps","maxSpeed"])$(id).oninput=updateScale;
+for(let id of ["calMm","calSteps","maxSpeed","homeSpeed","rapidSpeed"])$(id).oninput=updateScale;
 bind("calcBelt",()=>{let pitch=n("pitch"),teeth=n("teeth"),full=n("fullSteps"),micro=n("microsteps"),gear=n("gear");if(!finite(pitch,teeth,full,micro,gear)||[pitch,teeth,full,micro,gear].some(v=>v<=0))throw Error("Zahnriemenparameter prüfen.");$("calMm").value=(pitch*teeth).toFixed(3);$("calSteps").value=(full*micro*gear).toFixed(3);updateScale();msg("Theoretische Auflösung übernommen. Nachmessen und Profil speichern.")});
-bind("saveSled",async()=>{let s={length:n("sledLen"),calMm:n("calMm"),calSteps:n("calSteps"),maxSpeed:n("maxSpeed"),accel:n("accel"),decel:n("decel"),pitch:n("pitch"),teeth:n("teeth"),fullSteps:n("fullSteps"),microsteps:n("microsteps"),gear:n("gear")};if(!finite(...Object.values(s))||Object.values(s).some(v=>v<=0)||s.length>20000||s.calMm>20000||s.calSteps>10000000||s.maxSpeed>1000||s.accel>10000||s.decel>10000||s.pitch>25||s.teeth>300||s.fullSteps>1000||s.microsteps>256||s.gear>1000||s.length*s.calSteps/s.calMm>1e9)throw Error("Ungültige Schlittenparameter.");await op("/api/sled/config",s,()=>{config.sled=s;store();renderConfig()});msg("Schlittenprofil gespeichert")});
+bind("saveSled",async()=>{let s={length:n("sledLen"),calMm:n("calMm"),calSteps:n("calSteps"),maxSpeed:n("maxSpeed"),homeSpeed:n("homeSpeed"),rapidSpeed:n("rapidSpeed"),accel:n("accel"),decel:n("decel"),pitch:n("pitch"),teeth:n("teeth"),fullSteps:n("fullSteps"),microsteps:n("microsteps"),gear:n("gear")};if(!finite(...Object.values(s))||Object.values(s).some(v=>v<=0)||s.length>20000||s.calMm>20000||s.calSteps>10000000||s.maxSpeed>1000||s.homeSpeed<.1||s.homeSpeed>30||s.rapidSpeed<.1||s.rapidSpeed>1000||s.accel>10000||s.decel>10000||s.pitch>25||s.teeth>300||s.fullSteps>1000||s.microsteps>256||s.gear>1000||s.length*s.calSteps/s.calMm>1e9)throw Error("Ungültige Schlittenparameter.");await op("/api/sled/config",s,()=>{config.sled=s;store();renderConfig()});msg("Schlittenprofil gespeichert")});
 for(let b of document.querySelectorAll("[data-sj]"))b.onclick=()=>op("/api/jog",{axis:"sled",steps:b.dataset.sj},()=>{sledSteps=clamp(sledSteps+Number(b.dataset.sj),0,Math.round(config.sled.length*config.sled.calSteps/config.sled.calMm));updateScale()}).catch(()=>{});
 for(let b of document.querySelectorAll("[data-zj]"))b.onclick=async()=>{try{await op("/api/jog",{axis:"lens",steps:b.dataset.zj},()=>{lensSteps+=Number(b.dataset.zj);drawMap()});if(editingOriginal===null)$("pointSteps").value=hardwareMode()&&config.encoder?remoteStatus?.encoderRaw??0:lensSteps;}catch(e){msg(e.message)}};
-async function referenceSled(){
+async function referenceSled(side="a"){
   if(locked||remoteContext&&!online||hardwareMode()&&(!ownArm||!remoteStatus.armed||remoteStatus.estop||remoteStatus.limitA&&remoteStatus.limitB))throw Error("Referenz nicht möglich. Verbindung, Freigabe und Endschalter prüfen.");
-  if(hardwareMode()&&!confirm("Auto-Referenz: Schlitten sucht A, fährt vom Schalter frei und nähert sich nochmals langsam. Schiene frei, Richtung geprüft, Not-Aus bereit?"))return;
+  if(hardwareMode()&&!confirm("Auto-Referenz "+side.toUpperCase()+": Endschalter suchen, freifahren, langsam erneut anfahren und freifahren. Schiene frei und Not-Aus bereit?"))return;
   activePlan=null;
-  await op("/api/home",{axis:"sled",confirm:"yes"},()=>{sledSteps=0;progress=0;elapsed=0;direction="ab";updateScale();syncInputs()});
-  if(running)lastLive="Auto-Referenz läuft";else if(!remoteContext)msg("Demo · A = 0");
+  await op("/api/home",{axis:"sled",side,confirm:"yes"},()=>{sledSteps=side==="a"?0:Math.round(config.sled.length*config.sled.calSteps/config.sled.calMm);progress=0;elapsed=0;direction=side==="a"?"ab":"ba";$("ab").classList.toggle("selected",direction==="ab");$("ba").classList.toggle("selected",direction==="ba");updateScale();syncInputs()});
+  if(running)lastLive="Auto-Referenz läuft";else if(!remoteContext)msg("Demo · "+side.toUpperCase()+" referenziert");
   view();
 }
-bind("homeSled",referenceSled);bind("autoHome",referenceSled);
-bind("setSledB",()=>{const l=sledSteps/(config.sled.calSteps/config.sled.calMm);if(l<=0)throw Error("Zuerst eine positive Strecke erfassen.");$("sledLen").value=l.toFixed(2);msg("Nutzbare Länge übernommen. Profil speichern.")});
+bind("homeSled",()=>referenceSled("a"));bind("autoHome",()=>referenceSled("a"));
+bind("setSledB",()=>referenceSled("b"));bind("autoHomeB",()=>referenceSled("b"));
+bind("gotoStart",async()=>{
+  if(locked)throw Error("Fahrt läuft");
+  const side=direction==="ab"?"a":"b";
+  if(hardwareMode()&&!confirm("Eilgang zu "+side.toUpperCase()+" ohne Zoom. Schiene frei und Not-Aus bereit?"))return;
+  await op("/api/rapid",{side,confirm:"yes"},()=>{sledSteps=side==="a"?0:Math.round(config.sled.length*config.sled.calSteps/config.sled.calMm);progress=elapsed=0;activePlan=null;updateScale();view()});
+  view();
+});
 function persistLenses(){config.lensRevision++;store();renderConfig();}
 function nextId(){return String(Math.max(0,...config.lenses.map(p=>Number(p.id)||0))+1)}
 async function selectLens(id){if(id===config.activeLensId)return;if(locked)throw Error("Fahrt zuerst stoppen");await op("/api/lens/select",{id},()=>{if(!config.lenses.some(p=>p.id===id))throw Error("Objektiv nicht gefunden");config.activeLensId=id;persistLenses()});setPointMode(null);msg("Objektiv ausgewählt · "+lens().name);}
@@ -475,7 +497,7 @@ bind("clearLog",()=>{historyLines.length=0;$("logLines").textContent="";});
 function backgroundStop(){if(hardwareMode()&&ownArm){ownArm=false;api("/api/stop",{}).catch(()=>{});updateDock();}}
 if(typeof document.addEventListener==="function")document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")backgroundStop()});
 if(typeof window!=="undefined")window.motionBackgroundStop=backgroundStop;
-renderConfig();logEvent("Motion Control v0.8 · lokale Demo bereit");renderConsole();updateDock();
+renderConfig();logEvent("Motion Control v0.9 · lokale Demo bereit");renderConsole();updateDock();
 setInterval(()=>{if(!remoteContext&&running){elapsed=clamp((performance.now()-started)/1000,0,activePlan.profile.total);progress=atTime(activePlan.profile,elapsed).s/activePlan.distance;if(elapsed>=activePlan.profile.total){running=false;lock(false)}view()}},50);
 if(!demoOverride&&(usbTransport||(location.protocol==="http:"&&location.hostname!=="localhost"&&location.hostname!=="127.0.0.1"))){
   remoteContext=true;setConnection("connecting");refresh();

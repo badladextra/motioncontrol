@@ -38,7 +38,9 @@ inline Labels labels(const MotionHW::State& q,bool enabled,bool sensor,bool mapp
   else if(q.fault!=MotionHW::OK&&q.fault!=MotionHW::MANUAL_STOP){
     status=q.fault==MotionHW::ENCODER_FAULT?"AS5600 FEHLER":q.fault==MotionHW::ENCODER_TRACKING?"ZOOM ABWEICHUNG":"FEHLER / STOP";
     l.color=0xF800;
-  }else if(q.kind==MotionHW::HOME){status="REFERENZ A";l.color=0xFFE0;}
+  }else if(q.kind==MotionHW::HOME){status=q.homeSide==2?"REFERENZ B":"REFERENZ A";l.color=0xFFE0;}
+  else if(q.kind==MotionHW::ZOOM_REF){status="ZOOM REFERENZ";l.color=0xFFE0;}
+  else if(q.kind==MotionHW::RAPID){status="EILGANG";l.color=0x07FF;}
   else if(q.kind!=MotionHW::IDLE){status="FAHRT";l.color=0x07E0;}
   else if(enabled&&!sensor){status="AS5600 FEHLT";l.color=0xFFE0;}
   else if(enabled&&!mapped){status="ZOOM EINLERNEN";l.color=0xFFE0;}

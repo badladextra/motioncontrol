@@ -104,13 +104,18 @@ console.log('PASS: JS execution with test DOM, parameter validation, forward/rev
   console.log('PASS: create, rename, calibrate, edit, clone, select, reference preservation, storage and migration');
   console.log('PASS: connecting/connected/disconnected LED, stale state, command log, reconnect, validation');
   // Real-device state and owner heartbeat: jog/home may run without a trajectory.
-  run('remoteContext=true;setConnection("connecting");hasRemoteConfig=true;var hwMock={device:"ESP32",mode:"hardware",running:false,motion:"idle",armed:false,homed:false,zoomRef:false,limitA:false,limitB:false,estop:false,fault:"",progress:0,elapsed:0,sledSteps:200,lensSteps:0,plan:null};var beats=0;api=async(path)=>{if(path==="/api/heartbeat"){beats++;return {alive:true}}if(path==="/api/arm")hwMock.armed=true;if(path==="/api/disarm")hwMock.armed=false;if(path==="/api/home"){hwMock.running=true;hwMock.motion="home";hwMock.homePhase="A suchen";hwMock.homed=false;}return structuredClone(hwMock)}');
+  run('remoteContext=true;setConnection("connecting");hasRemoteConfig=true;var hwMock={device:"ESP32",mode:"hardware",running:false,motion:"idle",armed:false,homed:false,refA:false,refB:false,spanSteps:0,zoomRef:false,limitA:false,limitB:false,estop:false,fault:"",progress:0,elapsed:0,sledSteps:200,lensSteps:0,plan:null};var beats=0;var commands=[];api=async(path,body)=>{commands.push([path,body]);return hwAPI(path,body)};var hwAPI=async(path,body)=>{if(path==="/api/heartbeat"){beats++;return {alive:true}}if(path==="/api/arm")hwMock.armed=true;if(path==="/api/disarm")hwMock.armed=false;if(path==="/api/home"){hwMock.running=true;hwMock.motion="home";hwMock.homePhase=body.side==="b"?"B suchen":"A suchen";hwMock.homed=false;}return structuredClone(hwMock)}');
   await run('refresh()');assert.equal(els.get('start').disabled,true);assert.equal(els.get('armMotors').disabled,false);assert.equal(els.get('autoHome').disabled,true);
   await els.get('armMotors').click();assert.equal(run('ownArm'),true);assert.equal(els.get('start').disabled,true);
   assert.equal(els.get('autoHome').disabled,false);assert.equal(els.get('modeUSB').disabled,true);
   await els.get('autoHome').click();assert.equal(run('running'),true);assert.match(els.get('homeStatus').textContent,/A suchen/);assert.equal(els.get('autoHome').disabled,true);
-  run('hwMock.running=false;hwMock.motion="idle";hwMock.homed=true;hwMock.sledSteps=0');await run('refresh()');assert.match(els.get('homeStatus').textContent,/A referenziert/);
-  run('hwMock.homed=true;$("enableZoom").checked=false');await run('refresh()');assert.ok(run('beats')>0);assert.equal(els.get('start').disabled,false);
+  run('hwMock.running=false;hwMock.motion="idle";hwMock.homed=true;hwMock.refA=true;hwMock.sledSteps=0');await run('refresh()');assert.match(els.get('homeStatus').textContent,/A referenziert/);
+  assert.equal(els.get('start').disabled,true);
+  await els.get('autoHomeB').click();assert.match(els.get('homeStatus').textContent,/B suchen/);assert.equal(run('commands.at(-1)[1].side'),"b");
+  run('hwMock.running=false;hwMock.motion="idle";hwMock.homed=true;hwMock.refB=true;hwMock.spanSteps=80000;hwMock.sledSteps=80000;$("enableZoom").checked=false');await run('refresh()');
+  assert.equal(els.get('start').disabled,true);assert.equal(els.get('gotoStart').disabled,false);
+  await els.get('gotoStart').click();assert.equal(run('commands.at(-1)[0]'),"/api/rapid");assert.equal(run('commands.at(-1)[1].side'),"a");
+  run('hwMock.sledSteps=0');await run('refresh()');assert.ok(run('beats')>0);assert.equal(els.get('start').disabled,false);
   run('hwMock.running=true;hwMock.motion="home";hwMock.limitA=true');await run('refresh()');assert.equal(run('running'),true);assert.match(els.get('limitA').textContent,/OFFEN/);assert.equal(els.get('stop').disabled,false);
   run('hwMock.running=false;hwMock.motion="idle";hwMock.armed=false;hwMock.homed=false;hwMock.fault="Verbindungs-Watchdog"');await run('refresh()');assert.equal(run('ownArm'),false);assert.equal(els.get('start').disabled,true);assert.match(els.get('hwStatus').textContent,/Watchdog/);
   console.log('PASS: hardware mode, motor release, homing gate, watchdog heartbeat, limit feedback, stop and fault state');

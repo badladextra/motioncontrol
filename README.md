@@ -1,4 +1,4 @@
-# Hanny Motion Control 0.8 – Schlitten bis 200 mm/s, AS5600 und GC9A01
+# Hanny Motion Control 0.9 – A/B-Referenz, Eilgang, Zoom-Referenzfahrt
 
 **Zuerst ANSCHLUSS_UND_ERSTTEST.md lesen.** Motorversorgung für die Erstprüfung abklemmen.
 - firmware/MotionControl/: ArduinoDroid-Sketch mit sieben Dateien. Alle Dateien in denselben Sketchordner kopieren.
@@ -8,10 +8,18 @@
 - tests/: C++- und JS-Tests, Stubs nicht auf ESP32 installieren.
 - USB_STATUS_TEST.txt: Nur-Lese-Test bei ausgeschalteter Motorleistung.
 
-## Neu in 0.8
+## Neu in 0.9
+1. Schlittenprofil: ungefähre Schienenlänge und tatsächliche Pulse/mm, Referenzgeschwindigkeit (Standard 2,5 mm/s), Eilgang (Standard 100 mm/s), maximale Fahrgeschwindigkeit (Standard 200 mm/s), Rampen speichern.
+2. Motorfreigabe. Auto-Referenz A und Auto-Referenz B in beliebiger Reihenfolge. Beide suchen den NC-Schalter, fahren frei, tasten langsam erneut an und fahren wieder frei. Die gemessene **nutzbare Strecke** zwischen den freigefahrenen Punkten wird automatisch gespeichert. Kein Schnelllauf auf den Schalter.
+3. Richtung A→B oder B→A wählen; „Eilgang zu A/B“ bringt den Schlitten mit Rampen zum Start. Zoom bleibt unverändert. „Start“ erst am passenden Punkt (beide Referenzen erforderlich).
+4. Zoom: mit AS5600 EIN, eingelernter Kennlinie und gültiger Motorübersetzung „Zoom automatisch referenzieren / Start anfahren“ drücken. Die aktuelle Winkelposition wird übernommen, danach zur gewählten Startbrennweite gefahren (200 Pulse/s). Diese Bewegung wird überwacht. Bei AS5600 AUS zunächst manuell die eingelernte Nullmarke einstellen und bestätigen; anschließend Startbrennweite anfahren. Es gibt keinen blinden Lauf auf den Objektivanschlag.
+5. Referenzgeschwindigkeit ist auf 30 mm/s und 2000 Pulse/s begrenzt; Feinanfahrt maximal 100 Pulse/s, Freifahren maximal 200 Pulse/s. Eilgang bleibt unter dem eingestellten Gesamtlimit und Pulsbudget. Einstellungen überleben Neustart; reale Positionsreferenzen nicht.
+6. USB, WLAN, magnetischer Sensor optional, RGB-LED und GC9A01 bleiben erhalten. Display zeigt REFERENZ A/B, EILGANG oder ZOOM REFERENZ. Pins unverändert.
+
+## Geschwindigkeitsänderungen aus 0.8
 - Schlitten: neues Standard-Geschwindigkeitslimit 200 mm/s, Wunschgeschwindigkeit zunächst weiterhin 50 mm/s. Bestehende gespeicherte Limits bleiben absichtlich erhalten: Schlitten → Max. Geschwindigkeit → 200 → Schlittenprofil speichern.
 - Reale Firmware-Sollpulsrate bis 20.000 Pulse/s (vorher 3.500); bei 80 Pulsen/mm entsprechen 200 mm/s 16.000 Pulsen/s. App und Weboberfläche berücksichtigen den vom Controller gemeldeten Pulsraten-Grenzwert; höhere Schrittauflösung senkt das nutzbare Limit. Alte Firmware bleibt auf 3.500 Pulse/s begrenzt.
-- Rampen, Homing, Zoom-Pulsgrenze und Watchdog-Zeiten unverändert; Anschlusspins bleiben gleich. 200 mm/s erst nach schrittweiser mechanischer Prüfung und Messung der Pulsausgabe einsetzen. Bei 80 mm/s² braucht allein die Bremsrampe aus 200 mm/s 250 mm.
+- Rampen, Zoom-Pulsgrenze und Watchdog-Zeiten aus 0.8 beibehalten; Anschlusspins bleiben gleich. 200 mm/s erst nach schrittweiser mechanischer Prüfung und Messung der Pulsausgabe einsetzen. Bei 80 mm/s² braucht allein die Bremsrampe aus 200 mm/s 250 mm.
 - Host-Simulation: 800 mm hin und zurück, je 6,5 s einschließlich Rampen, 16.000 Pulse/s in der Konstantfahrt, synchronisierter Zoom; kein Realhardware-Nachweis.
 
 ## Funktionen aus 0.7
