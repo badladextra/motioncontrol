@@ -68,7 +68,7 @@ input[type=range]{height:24px;margin-top:2px}.seg{gap:4px}.seg button{min-height
 <div class="seg"><button id="ab" class="selected">A → B</button><button id="ba">B → A</button></div>
 <div class="formrow"><label for="distance">Fahrstrecke (mm)</label><input id="distance" type="number" min="1" max="1000" value="1000"></div><input id="distanceR" aria-label="Fahrstrecke" type="range" min="1" max="1000" step="1" value="1000">
 <div class="seg" style="margin-top:16px"><button id="modeSpeed" class="selected">Geschwindigkeit</button><button id="modeTime">Fahrtdauer</button></div>
-<div id="speedFields"><div class="formrow"><label for="velocity">Wunschgeschwindigkeit (mm/s)</label><input id="velocity" type="number" min=".1" max="60" step=".1" value="50"></div><input id="velocityR" type="range" aria-label="Wunschgeschwindigkeit" min=".1" max="60" step=".1" value="50"></div>
+<div id="speedFields"><div class="formrow"><label for="velocity">Wunschgeschwindigkeit (mm/s)</label><input id="velocity" type="number" min=".1" max="200" step=".1" value="50"></div><input id="velocityR" type="range" aria-label="Wunschgeschwindigkeit" min=".1" max="200" step=".1" value="50"></div>
 <div id="durationFields" class="hidden"><div class="formrow"><label for="duration">Fahrtdauer (s)</label><input id="duration" type="number" min=".1" max="3600" step=".1" value="20"></div><input id="durationR" type="range" aria-label="Fahrtdauer" min="1" max="120" step=".5" value="20">
 </div><div class="formrow"><label>Geplante Spitzengeschwindigkeit</label><output id="speed">50.0 mm/s</output></div>
 <div class="formrow"><label>Gesamtdauer inkl. Rampen</label><output id="totalTime">20.0 s</output></div>
@@ -94,8 +94,9 @@ input[type=range]{height:24px;margin-top:2px}.seg{gap:4px}.seg button{min-height
 <div class="section-head" style="margin-top:22px"><h2>Manuelle Kalibrierung</h2><span>Messfahrt</span></div>
 <div class="formrow"><label for="calMm">Gemessene Strecke (mm)</label><input id="calMm" type="number" min="1" max="20000" value="100"></div>
 <div class="formrow"><label for="calSteps">Motorschritte dieser Strecke</label><input id="calSteps" type="number" min="1" max="10000000" value="20000"></div>
-<div class="formrow"><label>Auflösung</label><output id="stepsPerMm">200.000 Schritte/mm</output></div>
-<div class="formrow"><label for="maxSpeed">Max. Geschwindigkeit (mm/s)</label><input id="maxSpeed" type="number" min="1" max="1000" value="60"></div>
+<div class="formrow"><label>Auflösung</label><output id="stepsPerMm">80.000 Schritte/mm</output></div>
+<div class="formrow"><label for="maxSpeed">Max. Geschwindigkeit (mm/s)</label><input id="maxSpeed" type="number" min="1" max="1000" value="200"></div>
+<div class="formrow"><label>Nutzbares Geschwindigkeitslimit</label><output id="effectiveSpeed">200.0 mm/s</output></div>
 <div class="formrow"><label for="accel">Anfahrrampe (mm/s²)</label><input id="accel" type="number" min=".1" max="10000" step=".1" value="80"></div>
 <div class="formrow"><label for="decel">Bremsrampe (mm/s²)</label><input id="decel" type="number" min=".1" max="10000" step=".1" value="80"></div>
 <button id="saveSled" class="primary" style="width:100%;margin-top:18px">Schlittenprofil speichern</button><p class="notice">Die Ausgangswerte sind reine Beispiele. Die tatsächliche Auflösung hängt von der Übersetzung, Spindel oder dem Riemenantrieb und der Treibereinstellung ab.</p></div>
@@ -128,7 +129,7 @@ input[type=range]{height:24px;margin-top:2px}.seg{gap:4px}.seg button{min-height
 </div><div class="dock" id="dock">
 <div class="actions" id="driveActions"><button id="start" class="primary">▶ Start</button><button id="stop" class="stop" disabled>■ Stopp</button><button id="reset">Reset</button></div>
 <div class="console"><div class="console-row"><span class="prompt">›</span><div class="console-current" id="commandLine">DEMO · Bereit</div><button id="toggleLog" aria-expanded="false" aria-controls="logBody">Log ▾</button></div><div id="logBody" class="log-body hidden"><div class="log-title"><span>VERLAUF</span><button id="clearLog">Leeren</button></div><pre id="logLines"></pre></div></div>
-<footer class="footer"><span id="message" aria-live="polite">Lokale Demo · keine Motorfreigabe</span><span>v0.7 · Motion Control</span></footer></div>
+<footer class="footer"><span id="message" aria-live="polite">Lokale Demo · keine Motorfreigabe</span><span>v0.8 · Motion Control</span></footer></div>
 </main>
 <dialog id="networkDialog"><div class="section-head"><h2>Verbindungseinstellungen</h2><button class="small" id="closeNet">Schließen</button></div><p class="notice" id="netInfo">Direkt und über Router erreichbar, sobald ein ESP32 verbunden ist.</p><button id="wifiSettings" style="width:100%">Tablet-WLAN-Einstellungen</button>
 <label class="sub" for="routerIp">Controller-IP im Router-WLAN</label><input id="routerIp" inputmode="decimal" placeholder="192.168.1.100" autocomplete="off"><button id="connectRouter" class="primary" style="width:100%">Router-IP öffnen</button>
@@ -140,12 +141,12 @@ const n=(id)=>Number($(id).value);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const finite=(...v)=>v.every(Number.isFinite);
 const storageKey="motion-control-v1";
-const defaults={sled:{length:1000,calMm:40,calSteps:3200,maxSpeed:60,accel:80,decel:80,pitch:2,teeth:20,fullSteps:200,microsteps:16,gear:1},lenses:[{id:"1",name:"Lumix S 24–105",points:[]}],activeLensId:"1",lensRevision:0};
+const defaults={sled:{length:1000,calMm:40,calSteps:3200,maxSpeed:200,accel:80,decel:80,pitch:2,teeth:20,fullSteps:200,microsteps:16,gear:1},lenses:[{id:"1",name:"Lumix S 24–105",points:[]}],activeLensId:"1",lensRevision:0};
 function normalizeConfig(c){
   let list=Array.isArray(c?.lenses)&&c.lenses.length?c.lenses:c?.lens?[{...c.lens,id:"1"}]:structuredClone(defaults.lenses);
   list=list.map(p=>({...p,id:String(p.id),points:Array.isArray(p.points)?p.points:[]}));
   let id=String(c?.activeLensId||list[0].id);if(!list.some(p=>p.id===id))id=list[0].id;
-  return {sled:{...defaults.sled,...c?.sled},lenses:list,activeLensId:id,lensRevision:Number(c?.lensRevision||0),encoder:!!c?.encoder,encoderSupported:!!c?.encoderSupported,pulseScale:Number(c?.pulseScale||0)};
+  return {sled:{...defaults.sled,...c?.sled},lenses:list,activeLensId:id,lensRevision:Number(c?.lensRevision||0),encoder:!!c?.encoder,encoderSupported:!!c?.encoderSupported,pulseScale:Number(c?.pulseScale||0),sledPulseLimit:Number(c?.sledPulseLimit||0)};
 }
 let config=normalizeConfig(defaults);
 try{const saved=JSON.parse(localStorage.getItem(storageKey)||"null");if(saved&&saved.sled)config=normalizeConfig(saved)}catch(e){}
@@ -259,16 +260,18 @@ function makeProfile(d,mode,request,limits){
 }
 function atTime(q,t){t=clamp(t,0,q.total);if(t<=q.ta)return {s:.5*q.A*t*t,v:q.A*t};if(t<=q.ta+q.tc){let x=t-q.ta;return {s:q.da+q.v*x,v:q.v};}let r=q.total-t;return {s:q.d-.5*q.B*r*r,v:q.B*r};}
 function timeAt(q,d){d=clamp(d,0,q.d);if(d<=q.da)return Math.sqrt(2*d/q.A);if(d<=q.da+q.dc)return q.ta+(d-q.da)/q.v;return q.total-Math.sqrt(2*(q.d-d)/q.B);}
+function pulseLimit(){return hardwareMode()?(config.sledPulseLimit>0?config.sledPulseLimit:3500):20000;}
+function effectiveMaxSpeed(s=config.sled){return Math.min(s.maxSpeed,pulseLimit()*s.calMm/s.calSteps);}
 function capture(){let distance=n("distance"),request=driveMode==="speed"?n("velocity"):n("duration"),zs=n("zoomStart"),ze=n("zoomEnd"),f1=n("fromF"),f2=n("toF");
 if(!finite(distance,request,zs,ze,f1,f2)||distance<=0||distance>config.sled.length||request<=0||request>3600||zs<0||ze>100||zs>=ze||f1<1||f2<1||f1>2000||f2>2000)throw Error("Bitte gültige Fahrtparameter eingeben.");
-const limits=hardwareMode()?{...config.sled,maxSpeed:Math.min(config.sled.maxSpeed,3500*config.sled.calMm/config.sled.calSteps)}:config.sled;
+const limits={...config.sled,maxSpeed:effectiveMaxSpeed()};
 const profile=makeProfile(distance,driveMode,request,limits);
 const points=lens().points;
 if($("enableZoom").checked&&validMap(points)&&(f1<points[0].mm||f1>points.at(-1).mm||f2<points[0].mm||f2>points.at(-1).mm))throw Error("Brennweite außerhalb der gespeicherten Kennlinie.");
 return {lensId:config.activeLensId,distance,duration:profile.total,request,mode:driveMode,zs,ze,f1,f2,zoom:$("enableZoom").checked?1:0,direction,profile};}
 function syncInputs(){let len=config.sled.length;for(let id of ["distance","distanceR"])$(id).max=len;
 let d=clamp(n("distance")||len,1,len);$("distance").value=$("distanceR").value=d;
-const vmax=hardwareMode()?Math.min(config.sled.maxSpeed,3500*config.sled.calMm/config.sled.calSteps):config.sled.maxSpeed;
+const vmax=effectiveMaxSpeed();
 $("velocity").max=$("velocityR").max=vmax;
 if(n("velocity")>vmax)$("velocity").value=$("velocityR").value=vmax;
 $("railEnd").textContent="B · "+len+" mm";
@@ -314,7 +317,7 @@ $("mappingStatus").textContent=validMap(arr)?"Interpolation bereit":"Nicht kalib
 let ok=validMap(arr);$("driveLensStatus").textContent=ok?arr[0].mm+"–"+arr.at(-1).mm+" mm · "+arr.length+" Punkte":"Nicht kalibriert";
 }
 function renderConfig(){$("encoderScale").value=config.pulseScale||0;let s=config.sled;$("sledLen").value=s.length;$("calMm").value=s.calMm;$("calSteps").value=s.calSteps;$("maxSpeed").value=s.maxSpeed;$("accel").value=s.accel;for(let k of ["decel","pitch","teeth","fullSteps","microsteps","gear"])$(k).value=s[k]??defaults.sled[k];updateScale();renderProfiles();drawMap();syncInputs()}
-function updateScale(){let ratio=n("calSteps")/n("calMm");$("stepsPerMm").textContent=Number.isFinite(ratio)?ratio.toFixed(3)+" Schritte/mm":"—";$("sledSteps").textContent=sledSteps;$("sledCalPos").innerHTML=(sledSteps/(config.sled.calSteps/config.sled.calMm)).toFixed(1)+" <span>mm</span>";$("limitA").textContent=hardwareMode()?(remoteStatus.limitA?"OFFEN / aktiv":"Geschlossen"):sledSteps===0?"Aktiv (Demo)":"Frei";$("limitB").textContent=hardwareMode()?(remoteStatus.limitB?"OFFEN / aktiv":"Geschlossen"):sledSteps>=Math.round(config.sled.length*config.sled.calSteps/config.sled.calMm)?"Aktiv (Demo)":"Frei";}
+function updateScale(){let ratio=n("calSteps")/n("calMm");const cap=effectiveMaxSpeed({maxSpeed:n("maxSpeed"),calMm:n("calMm"),calSteps:n("calSteps")});$("effectiveSpeed").textContent=Number.isFinite(cap)&&cap>0?cap.toFixed(1)+" mm/s":"—";$("stepsPerMm").textContent=Number.isFinite(ratio)?ratio.toFixed(3)+" Schritte/mm":"—";$("sledSteps").textContent=sledSteps;$("sledCalPos").innerHTML=(sledSteps/(config.sled.calSteps/config.sled.calMm)).toFixed(1)+" <span>mm</span>";$("limitA").textContent=hardwareMode()?(remoteStatus.limitA?"OFFEN / aktiv":"Geschlossen"):sledSteps===0?"Aktiv (Demo)":"Frei";$("limitB").textContent=hardwareMode()?(remoteStatus.limitB?"OFFEN / aktiv":"Geschlossen"):sledSteps>=Math.round(config.sled.length*config.sled.calSteps/config.sled.calMm)?"Aktiv (Demo)":"Frei";}
 function validStatus(r){return r&&r.device==="ESP32"&&(r.mode!=="hardware"||["armed","homed","zoomRef","limitA","limitB","estop"].every(k=>typeof r[k]==="boolean"))&&(r.mode==="simulation"||r.mode==="hardware")&&typeof r.running==="boolean"&&finite(r.progress,r.sledSteps,r.lensSteps)&&r.progress>=0&&r.progress<=1&&(!r.running||(r.mode==="hardware"&&["home","jog"].includes(r.motion))||(r.plan&&r.plan.profile&&Number.isFinite(r.elapsed)));}
 async function refresh(){
   if(!remoteContext||busy||refreshing)return;refreshing=true;
@@ -391,7 +394,7 @@ bind("gotoZoomStart",async()=>{const f=n("fromF");if(hardwareMode()&&!confirm("Z
 bind("start",async()=>{clearTimeout(paramFeedbackTimer);paramFeedbackPending=false;let p=capture();activePlan=p;progress=elapsed=0;lastPhase=lastZoomPhase="";let {profile,...params}=p;await op("/api/start",params,()=>{running=true;started=performance.now()});if(online)running=true;lock(true);msg(online?(hardwareMode()?"Reale Fahrt gestartet":"Simulationsfahrt am ESP32 gestartet"):"Lokale Simulationsfahrt gestartet")});
 bind("stop",async()=>{const r=await op("/api/stop",{},()=>{});if(r&&validStatus(r)){progress=r.progress;elapsed=r.elapsed||0;}running=false;ownArm=false;lock(false);view();msg("Fahrt gestoppt; bei Hardware erneut referenzieren")});
 bind("reset",async()=>{await op("/api/reset",{},()=>{});running=false;activePlan=null;progress=elapsed=0;lock(false);view();msg("Fahrt zurückgesetzt")});
-for(let id of ["calMm","calSteps"])$(id).oninput=updateScale;
+for(let id of ["calMm","calSteps","maxSpeed"])$(id).oninput=updateScale;
 bind("calcBelt",()=>{let pitch=n("pitch"),teeth=n("teeth"),full=n("fullSteps"),micro=n("microsteps"),gear=n("gear");if(!finite(pitch,teeth,full,micro,gear)||[pitch,teeth,full,micro,gear].some(v=>v<=0))throw Error("Zahnriemenparameter prüfen.");$("calMm").value=(pitch*teeth).toFixed(3);$("calSteps").value=(full*micro*gear).toFixed(3);updateScale();msg("Theoretische Auflösung übernommen. Nachmessen und Profil speichern.")});
 bind("saveSled",async()=>{let s={length:n("sledLen"),calMm:n("calMm"),calSteps:n("calSteps"),maxSpeed:n("maxSpeed"),accel:n("accel"),decel:n("decel"),pitch:n("pitch"),teeth:n("teeth"),fullSteps:n("fullSteps"),microsteps:n("microsteps"),gear:n("gear")};if(!finite(...Object.values(s))||Object.values(s).some(v=>v<=0)||s.length>20000||s.calMm>20000||s.calSteps>10000000||s.maxSpeed>1000||s.accel>10000||s.decel>10000||s.pitch>25||s.teeth>300||s.fullSteps>1000||s.microsteps>256||s.gear>1000||s.length*s.calSteps/s.calMm>1e9)throw Error("Ungültige Schlittenparameter.");await op("/api/sled/config",s,()=>{config.sled=s;store();renderConfig()});msg("Schlittenprofil gespeichert")});
 for(let b of document.querySelectorAll("[data-sj]"))b.onclick=()=>op("/api/jog",{axis:"sled",steps:b.dataset.sj},()=>{sledSteps=clamp(sledSteps+Number(b.dataset.sj),0,Math.round(config.sled.length*config.sled.calSteps/config.sled.calMm));updateScale()}).catch(()=>{});
@@ -469,7 +472,7 @@ bind("clearLog",()=>{historyLines.length=0;$("logLines").textContent="";});
 function backgroundStop(){if(hardwareMode()&&ownArm){ownArm=false;api("/api/stop",{}).catch(()=>{});updateDock();}}
 if(typeof document.addEventListener==="function")document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")backgroundStop()});
 if(typeof window!=="undefined")window.motionBackgroundStop=backgroundStop;
-renderConfig();logEvent("Motion Control v0.7 · lokale Demo bereit");renderConsole();updateDock();
+renderConfig();logEvent("Motion Control v0.8 · lokale Demo bereit");renderConsole();updateDock();
 setInterval(()=>{if(!remoteContext&&running){elapsed=clamp((performance.now()-started)/1000,0,activePlan.profile.total);progress=atTime(activePlan.profile,elapsed).s/activePlan.distance;if(elapsed>=activePlan.profile.total){running=false;lock(false)}view()}},50);
 if(!demoOverride&&(usbTransport||(location.protocol==="http:"&&location.hostname!=="localhost"&&location.hostname!=="127.0.0.1"))){
   remoteContext=true;setConnection("connecting");refresh();

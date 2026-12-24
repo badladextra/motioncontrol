@@ -24,6 +24,19 @@ assert.equal(run('interpolate(37,[{mm:24,steps:0},{mm:50,steps:-1000},{mm:105,st
 assert.equal(run('interpolate(106,[{mm:24,steps:0},{mm:105,steps:1000}])'),null);
 assert.equal(run('validMap([{mm:24,steps:0},{mm:50,steps:1000},{mm:105,steps:500}])'),false);
 assert.equal(run('capture().distance'),1000);
+assert.equal(run('effectiveMaxSpeed()'),200);
+run('$("velocity").value="200";syncInputs()');
+assert.equal(run('capture().profile.v'),200);
+assert.equal(run('capture().profile.total'),7.5);
+run('remoteContext=true;remoteStatus={mode:"hardware"};config.sledPulseLimit=20000');
+assert.equal(run('effectiveMaxSpeed()'),200);
+run('config.sled.calSteps=6400');
+assert.equal(run('effectiveMaxSpeed()'),125);
+run('config.sled.calSteps=3200;config.sledPulseLimit=0');
+assert.equal(run('effectiveMaxSpeed()'),43.75);
+run('remoteContext=false;remoteStatus=null;$("velocity").value="50";syncInputs()');
+console.log('PASS: 200 mm/s, pulse-budget limit, older firmware fallback');
+
 run('progress=.5;view()');assert.match(els.get('pos').innerHTML,/500.0/);assert.match(els.get('focal').innerHTML,/64.5/);
 run('direction="ba";progress=.25;view()');assert.match(els.get('pos').innerHTML,/750.0/);
 els.get('zoomStart').value='90';els.get('zoomEnd').value='50';assert.throws(()=>run('capture()'));

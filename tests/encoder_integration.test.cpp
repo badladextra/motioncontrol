@@ -14,7 +14,7 @@ int main(){
   assert(MotionHW::arm(false));Wire.raw=600;assert(syncZoom());assert(state().lens==1400);
   setGuard(true);Wire.fail=true;sampleEncoder(true);assert(!state().armed&&state().fault==ENCODER_FAULT);
   Wire.fail=false;assert(MotionHW::arm(false));Wire.raw=100;assert(syncZoom());setGuard(true);
-  for(unsigned i=0;i<3002;i++){if(i%100==0)keepAlive();onTick();}
+  for(unsigned i=0;i<ENCODER_TIMEOUT+2;i++){if(i%100==0)keepAlive();onTick();}
   assert(!state().armed&&state().fault==ENCODER_FAULT);
   Wire.status=0x10;sampleEncoder(true);assert(!encoderOK&&!encoderReady);
   // Sensor missing does not prevent independent carriage arm.
@@ -27,7 +27,7 @@ int main(){
   assert(setPoint(*p,24,0)&&setPoint(*p,105,1000));
   assert(MotionHW::arm(false)&&MotionHW::syncLens(0));
   float est=0;assert(estimatedFocal(est)&&est==24);
-  for(unsigned i=0;i<201;i++)onTick();
+  for(unsigned i=0;i<ARM_DELAY+1;i++)onTick();
   assert(MotionHW::jog(false,1,0));sampleEncoder(true);
   assert(state().armed&&state().fault==OK&&!guardActive());
   assert(!strcmp(lensKey(),"lenslib4"));encoderEnabled=true;assert(!strcmp(lensKey(),"lenslib7"));

@@ -1,5 +1,5 @@
 /*
- * Motion Control v0.7 – ESP32-S3 with guarded motor outputs.
+ * Motion Control v0.8 – ESP32-S3 with guarded motor outputs.
  * TARGET: Arduino-ESP32 (ESP32-S3 Dev Module).
  * STEP/DIR for DM542T and TMC2209; bench commissioning required.
  * Physical independent emergency-stop circuit is mandatory.
@@ -48,7 +48,7 @@ float focalActual=0;
 uint32_t encoderAt=0;
 LensProfile encoderUnwrapped, motorCurve;
 
-float lengthMm=1000, calMm=40, calSteps=3200, maxSpeed=60, accel=80, decel=80, pitch=2, teeth=20, fullSteps=200, microsteps=16, gear=1;
+float lengthMm=1000, calMm=40, calSteps=3200, maxSpeed=200, accel=80, decel=80, pitch=2, teeth=20, fullSteps=200, microsteps=16, gear=1;
 long sledSteps=0, lensSteps=0;
 bool running=false;
 unsigned long started=0;
@@ -174,7 +174,7 @@ String lensJson(const LensProfile&p){
   return s+"]}";
 }
 String configJson(){
-  String s=String("{\"encoder\":")+(encoderEnabled?"true":"false")+",\"encoderSupported\":true,\"pulseScale\":"+String(pulseScale,4)+",\"sled\":{\"length\":"+String(lengthMm,3)+",\"calMm\":"+String(calMm,3)+",\"calSteps\":"+String(calSteps,3)+",\"maxSpeed\":"+String(maxSpeed,3)+",\"accel\":"+String(accel,3)+",\"decel\":"+String(decel,3)+",\"pitch\":"+String(pitch,3)+",\"teeth\":"+String(teeth,0)+",\"fullSteps\":"+String(fullSteps,0)+",\"microsteps\":"+String(microsteps,0)+",\"gear\":"+String(gear,4)+"},\"activeLensId\":"+jstr(String(lenses.activeId))+",\"lensRevision\":"+String(lenses.revision)+",\"lenses\":[";
+  String s=String("{\"sledPulseLimit\":")+String(MotionHW::SLED_PULSE_LIMIT)+",\"encoder\":"+(encoderEnabled?"true":"false")+",\"encoderSupported\":true,\"pulseScale\":"+String(pulseScale,4)+",\"sled\":{\"length\":"+String(lengthMm,3)+",\"calMm\":"+String(calMm,3)+",\"calSteps\":"+String(calSteps,3)+",\"maxSpeed\":"+String(maxSpeed,3)+",\"accel\":"+String(accel,3)+",\"decel\":"+String(decel,3)+",\"pitch\":"+String(pitch,3)+",\"teeth\":"+String(teeth,0)+",\"fullSteps\":"+String(fullSteps,0)+",\"microsteps\":"+String(microsteps,0)+",\"gear\":"+String(gear,4)+"},\"activeLensId\":"+jstr(String(lenses.activeId))+",\"lensRevision\":"+String(lenses.revision)+",\"lenses\":[";
   for(uint32_t i=0;i<lenses.count;i++){if(i)s+=",";s+=lensJson(lenses.profiles[i]);}
   return s+"]}";
 }
@@ -210,12 +210,12 @@ void loadLensLibrary(){
 }
 void loadConfig(){
   lengthMm=prefs.getFloat("length",1000);calMm=prefs.getFloat("calMm",40);calSteps=prefs.getFloat("calSteps",3200);
-  maxSpeed=prefs.getFloat("maxSpeed",60);accel=prefs.getFloat("accel",80);decel=prefs.getFloat("decel",80);pitch=prefs.getFloat("pitch",2);teeth=prefs.getFloat("teeth",20);fullSteps=prefs.getFloat("fullSteps",200);microsteps=prefs.getFloat("microsteps",16);gear=prefs.getFloat("gear",1);
+  maxSpeed=prefs.getFloat("maxSpeed",200);accel=prefs.getFloat("accel",80);decel=prefs.getFloat("decel",80);pitch=prefs.getFloat("pitch",2);teeth=prefs.getFloat("teeth",20);fullSteps=prefs.getFloat("fullSteps",200);microsteps=prefs.getFloat("microsteps",16);gear=prefs.getFloat("gear",1);
   encoderEnabled=prefs.getInt("encMode",0)==1;
   pulseScale=prefs.getFloat("encScale",0);if(!EncoderMap::scaleOK(pulseScale))pulseScale=0;
   loadLensLibrary();
   if(!inRange(lengthMm,1,20000)||!inRange(calMm,.001,20000)||!inRange(calSteps,.001,10000000)||!inRange(lengthMm*calSteps/calMm,1,1000000000)){lengthMm=1000;calMm=40;calSteps=3200;}
-  if(!inRange(maxSpeed,.1,1000))maxSpeed=60;if(!inRange(accel,.1,10000))accel=80;if(!inRange(decel,.1,10000))decel=80;
+  if(!inRange(maxSpeed,.1,1000))maxSpeed=200;if(!inRange(accel,.1,10000))accel=80;if(!inRange(decel,.1,10000))decel=80;
 }
 void sampleEncoder(bool force){
   uint32_t now=millis();if(!force&&(uint32_t)(now-encoderAt)<10)return;encoderAt=now;
@@ -296,7 +296,7 @@ bool readPlan(Plan &p){
   if(p.zoom&&lp&&(encoderEnabled?lp->count>=3:validLensMap(*lp))&&(p.f1<lp->points[0].mm||p.f1>lp->points[lp->count-1].mm||p.f2<lp->points[0].mm||p.f2>lp->points[lp->count-1].mm)){error(400,"Brennweite außerhalb der Kennlinie");return false;}
   if(requestArg("mode")!="speed"&&requestArg("mode")!="time"){error(400,"Unbekannter Fahrmodus");return false;}
   p.speedMode=requestArg("mode")=="speed";
-  if(!makeProfile(p.distance,p.speedMode,p.request,std::fmin((double)maxSpeed,3500.0*calMm/calSteps),accel,decel,p.profile)){error(400,"Geschwindigkeit oder Dauer überschreitet Fahrprofilgrenzen");return false;}
+  if(!makeProfile(p.distance,p.speedMode,p.request,std::fmin((double)maxSpeed,(double)MotionHW::SLED_PULSE_LIMIT*calMm/calSteps),accel,decel,p.profile)){error(400,"Geschwindigkeit oder Dauer überschreitet Fahrprofilgrenzen");return false;}
   return true;
 }
 void previewRun(){

@@ -10,8 +10,14 @@ constexpr int S_STEP=4,S_DIR=5,Z_STEP=8,Z_DIR=9,Z_EN=10,LIM_A=11,LIM_B=12,ESTOP=
 // DM542T common anode: GPIO HIGH turns on the external open-collector sink.
 // Adjust only after low-speed direction test with unloaded mechanics.
 constexpr bool S_INVERT=false,Z_INVERT=false;
-constexpr uint32_t TICK_US=50, HEARTBEAT_TICKS=30000, PLANNER_TICKS=1000;
-constexpr uint32_t S_RUN_INTERVAL=5,Z_RUN_INTERVAL=20,JOG_INTERVAL=100, HOME_FINE_INTERVAL=200, HOME_DEBOUNCE=400; // 4000 / 1000 / 200 steps/s
+// 20 us ticks: 20 us HIGH + at least 20 us LOW = 25 kHz physical ceiling.
+constexpr uint32_t TICK_US=20,TICKS_PER_SEC=1000000/TICK_US;
+constexpr uint32_t HEARTBEAT_TICKS=1500000/TICK_US,PLANNER_TICKS=50000/TICK_US;
+constexpr uint32_t ENCODER_TIMEOUT=150000/TICK_US,ARM_DELAY=10000/TICK_US,DIR_SETUP=100/TICK_US;
+constexpr uint32_t S_RUN_INTERVAL=2,Z_RUN_INTERVAL=1000/TICK_US,JOG_INTERVAL=5000/TICK_US,HOME_FINE_INTERVAL=10000/TICK_US,HOME_DEBOUNCE=20000/TICK_US;
+// Reserve 20% of the nominal sled pulse capacity for planner scheduling.
+constexpr uint32_t SLED_PULSE_LIMIT=20000;
+static_assert(SLED_PULSE_LIMIT<TICKS_PER_SEC/S_RUN_INTERVAL,"Sled pulse headroom");
 constexpr int32_t MAX_Z_JOG=20000, RELEASE_STEPS=500;
 enum Kind:uint8_t {IDLE,DRIVE,JOG,HOME};
 enum HomePhase:uint8_t {NO_HOME,SEEK_A,VERIFY_A,BACK_OFF,CLEAR_A,WAIT_A,FINE_A,VERIFY_FINE};
@@ -50,7 +56,7 @@ static inline void IRAM_ATTR axisTick(Axis &a,int step,int dir,bool invert,uint3
   if(a.high){pin(step,false);a.high=false;return;}
   if(a.target==a.pos)return;
   bool positive=a.target>a.pos;
-  if(positive!=a.positive){a.positive=positive;pin(dir,positive!=invert);a.next=tick+2;return;}
+  if(positive!=a.positive){a.positive=positive;pin(dir,positive!=invert);a.next=tick+DIR_SETUP;return;}
   if((int32_t)(tick-a.next)<0)return;
   pin(step,true);a.high=true;a.pos+=positive?1:-1;a.next=tick+interval;
 }
@@ -103,11 +109,11 @@ static void IRAM_ATTR onTick(){
   uint32_t in=inputs();bool a=input(in,LIM_A),b=input(in,LIM_B);
   if(input(in,ESTOP))halt(ESTOP_OPEN);
   else if(a&&b)halt(BOTH_LIMITS);
-  else if(encoderGuard&&tick-encoderBeat>3000)halt(ENCODER_FAULT);
+  else if(encoderGuard&&tick-encoderBeat>ENCODER_TIMEOUT)halt(ENCODER_FAULT);
   else if(tick-heartbeat>HEARTBEAT_TICKS)halt(LINK_LOST);
   else if(kind!=IDLE&&tick-plannerBeat>PLANNER_TICKS)halt(PLANNER_LOST);
-  else if(kind==HOME&&tick-armTick>=200){homeTick(a,b);}
-  else if(kind!=IDLE&&tick-armTick>=200){
+  else if(kind==HOME&&tick-armTick>=ARM_DELAY){homeTick(a,b);}
+  else if(kind!=IDLE&&tick-armTick>=ARM_DELAY){
     // Raw NC input is checked before each pulse; opening toward the switch stops both axes.
     const bool towardA=(kind==DRIVE&&!job.plan.ab)||(kind==JOG&&(s.target<s.pos||(s.high&&!s.positive)));
     const bool towardB=(kind==DRIVE&&job.plan.ab)||(kind==JOG&&(s.target>s.pos||(s.high&&s.positive)));
@@ -168,7 +174,7 @@ static bool begin(){
   initialized=true;return true;
 }
 static State state(){State r;portENTER_CRITICAL(&mux);uint32_t in=inputs();r.sled=s.pos;r.lens=z.pos;r.armed=armed;r.homed=homed;r.zoomRef=zoomRef;r.a=input(in,LIM_A);r.b=input(in,LIM_B);r.estop=input(in,ESTOP);r.kind=kind;r.homePhase=homePhase;r.fault=fault;r.elapsed=elapsed;r.progress=progress;portEXIT_CRITICAL(&mux);return r;}
-static bool arm(bool zoomEnable=true){bool ok=false;portENTER_CRITICAL(&mux);uint32_t in=inputs();if(initialized&&kind==IDLE&&!armed&&!input(in,ESTOP)&&!(input(in,LIM_A)&&input(in,LIM_B))){fault=OK;heartbeat=tick;plannerBeat=tick;armTick=tick;armed=true;homed=zoomRef=false;s.target=s.pos;z.target=z.pos;s.next=z.next=tick+200;pin(Z_EN,!zoomEnable);ok=true;}portEXIT_CRITICAL(&mux);return ok;}
+static bool arm(bool zoomEnable=true){bool ok=false;portENTER_CRITICAL(&mux);uint32_t in=inputs();if(initialized&&kind==IDLE&&!armed&&!input(in,ESTOP)&&!(input(in,LIM_A)&&input(in,LIM_B))){fault=OK;heartbeat=tick;plannerBeat=tick;armTick=tick;armed=true;homed=zoomRef=false;s.target=s.pos;z.target=z.pos;s.next=z.next=tick+ARM_DELAY;pin(Z_EN,!zoomEnable);ok=true;}portEXIT_CRITICAL(&mux);return ok;}
 static void keepAlive(){portENTER_CRITICAL(&mux);if(armed)heartbeat=tick;portEXIT_CRITICAL(&mux);}
 static void stop(){portENTER_CRITICAL(&mux);halt(MANUAL_STOP);portEXIT_CRITICAL(&mux);}
 static void invalidateSled(){portENTER_CRITICAL(&mux);homed=false;portEXIT_CRITICAL(&mux);}
@@ -180,17 +186,17 @@ static void feedGuard(){portENTER_CRITICAL(&mux);if(encoderGuard)encoderBeat=tic
 static void encoderFault(bool tracking){portENTER_CRITICAL(&mux);if(armed&&encoderGuard)halt(tracking?ENCODER_TRACKING:ENCODER_FAULT);portEXIT_CRITICAL(&mux);}
 static bool zeroLens(){bool ok=false;portENTER_CRITICAL(&mux);if(armed&&kind==IDLE){z.pos=z.target=0;zoomRef=true;ok=true;}portEXIT_CRITICAL(&mux);return ok;}
 static bool jog(bool sledAxis,int32_t delta,int32_t maxSled){bool ok=false;portENTER_CRITICAL(&mux);uint32_t in=inputs();bool a=input(in,LIM_A),b=input(in,LIM_B);
-  if(armed&&tick-armTick>=200&&kind==IDLE&&delta&&!(a&&b)&&!input(in,ESTOP)){
+  if(armed&&tick-armTick>=ARM_DELAY&&kind==IDLE&&delta&&!(a&&b)&&!input(in,ESTOP)){
     int32_t p=sledAxis?s.pos:z.pos;int64_t target=(int64_t)p+delta;
     if(sledAxis&&!(delta<0&&a)&&!(delta>0&&b)&&(!homed?(std::abs(delta)<=100&&target>=-1000000000&&target<=1000000000):(target>=0&&target<=maxSled))){
       releaseSide=a?1:b?2:0;releaseOrigin=s.pos;s.target=(int32_t)target;ok=true;
     }else if(!sledAxis&&std::abs(delta)<=100&&target>=-MAX_Z_JOG&&target<=MAX_Z_JOG){z.target=(int32_t)target;ok=true;}
     if(ok){elapsed=progress=0;job.kind=JOG;kind=JOG;plannerBeat=tick;heartbeat=tick;seq++;}
   }portEXIT_CRITICAL(&mux);return ok;}
-static bool moveLens(int32_t target,int32_t minPos,int32_t maxPos){bool ok=false;portENTER_CRITICAL(&mux);if(armed&&tick-armTick>=200&&zoomRef&&kind==IDLE&&!input(inputs(),ESTOP)&&z.pos>=minPos&&z.pos<=maxPos&&target>=minPos&&target<=maxPos&&target>=-MAX_Z_JOG&&target<=MAX_Z_JOG){z.target=target;s.target=s.pos;releaseSide=0;job.kind=JOG;kind=JOG;progress=elapsed=0;plannerBeat=heartbeat=tick;seq++;ok=true;}portEXIT_CRITICAL(&mux);return ok;}
+static bool moveLens(int32_t target,int32_t minPos,int32_t maxPos){bool ok=false;portENTER_CRITICAL(&mux);if(armed&&tick-armTick>=ARM_DELAY&&zoomRef&&kind==IDLE&&!input(inputs(),ESTOP)&&z.pos>=minPos&&z.pos<=maxPos&&target>=minPos&&target<=maxPos&&target>=-MAX_Z_JOG&&target<=MAX_Z_JOG){z.target=target;s.target=s.pos;releaseSide=0;job.kind=JOG;kind=JOG;progress=elapsed=0;plannerBeat=heartbeat=tick;seq++;ok=true;}portEXIT_CRITICAL(&mux);return ok;}
 static bool home(int32_t maxTravel,int32_t releaseSteps,int32_t clearSteps){
   bool ok=false;portENTER_CRITICAL(&mux);uint32_t in=inputs();bool a=input(in,LIM_A),b=input(in,LIM_B);
-  if(armed&&tick-armTick>=200&&kind==IDLE&&!(a&&b)&&!input(in,ESTOP)&&maxTravel>0&&maxTravel<=2000000&&releaseSteps>=4&&releaseSteps<=RELEASE_STEPS&&clearSteps>=1&&clearSteps<releaseSteps){
+  if(armed&&tick-armTick>=ARM_DELAY&&kind==IDLE&&!(a&&b)&&!input(in,ESTOP)&&maxTravel>0&&maxTravel<=2000000&&releaseSteps>=4&&releaseSteps<=RELEASE_STEPS&&clearSteps>=1&&clearSteps<releaseSteps){
     homed=false;releaseSide=b?2:0;releaseOrigin=s.pos;homeRelease=releaseSteps;homeClear=clearSteps;homeStart=tick;homeAt=tick;closedCounting=false;
     seekBound=s.pos-maxTravel;z.target=z.pos;progress=elapsed=0;job.kind=HOME;kind=HOME;plannerBeat=heartbeat=tick;seq++;
     if(a)beginRelease();else{s.target=seekBound;homePhase=SEEK_A;}
@@ -202,7 +208,7 @@ static bool drive(const Plan&p,double spmm,int32_t maxSled,const LensProfile* lp
   State q=state();if(!q.armed||!q.homed||q.kind!=IDLE)return false;
   if(!std::isfinite(spmm)||spmm<=0||p.distance*spmm>1000000000.0)return false;
   const int32_t steps=(int32_t)std::lround(p.distance*spmm);int64_t end=(int64_t)q.sled+(p.ab?steps:-steps);
-  if(steps<=0||end<0||end>maxSled||p.profile.v*spmm>3500||(!p.ab&&q.a)||(p.ab&&q.b))return false;
+  if(steps<=0||end<0||end>maxSled||p.profile.v*spmm>SLED_PULSE_LIMIT+1e-6||(!p.ab&&q.a)||(p.ab&&q.b))return false;
   Job j;j.kind=DRIVE;j.plan=p;j.spmm=spmm;j.s0=q.sled;j.sEnd=(int32_t)end;j.z0=q.lens;j.zEnd=q.lens;
   if(p.zoom){int32_t first,last;if(!q.zoomRef||!lp||!lensPosition(*lp,p.f1,first)||!lensPosition(*lp,p.f2,last)||q.lens!=first)return false;
     // Bound every intermediate slope using the worst-case sled velocity.
@@ -210,7 +216,7 @@ static bool drive(const Plan&p,double spmm,int32_t maxSled,const LensProfile* lp
     double rate=maxSlope*std::abs(p.f2-p.f1)*p.profile.v/(p.distance*((p.ze-p.zs)/100.0));
     if(rate>800||first<-MAX_Z_JOG||first>MAX_Z_JOG||last<-MAX_Z_JOG||last>MAX_Z_JOG)return false;j.lens=*lp;j.zEnd=last;
   }
-  bool ok=false;portENTER_CRITICAL(&mux);uint32_t in=inputs();if(armed&&tick-armTick>=200&&homed&&kind==IDLE&&!input(in,ESTOP)&&!(input(in,LIM_A)&&input(in,LIM_B))&&s.pos==q.sled&&z.pos==q.lens&&!(p.ab?input(in,LIM_B):input(in,LIM_A))){
+  bool ok=false;portENTER_CRITICAL(&mux);uint32_t in=inputs();if(armed&&tick-armTick>=ARM_DELAY&&homed&&kind==IDLE&&!input(in,ESTOP)&&!(input(in,LIM_A)&&input(in,LIM_B))&&s.pos==q.sled&&z.pos==q.lens&&!(p.ab?input(in,LIM_B):input(in,LIM_A))){
     j.start=tick+0;j.seq=seq+1;job=j;releaseSide=input(in,LIM_A)?1:input(in,LIM_B)?2:0;releaseOrigin=s.pos;progress=elapsed=0;kind=DRIVE;plannerBeat=heartbeat=tick;seq++;ok=true;}
   portEXIT_CRITICAL(&mux);return ok;
 }
